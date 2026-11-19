@@ -61,6 +61,7 @@ public final class GboardNotesEditorActivity extends Activity {
 
     private EditText titleInput;
     private EditText bodyInput;
+    private ImageView leadingButton;
     private NotesScrollContainer editorScroll;
     private FrameLayout sheetContainer;
 
@@ -126,6 +127,7 @@ public final class GboardNotesEditorActivity extends Activity {
                 bodyInput.setSelection(bodyInput.getText().length());
             }
         }
+        updateLeadingButton();
         syncEditorScrollbar();
         focusAndShowKeyboard();
     }
@@ -133,7 +135,7 @@ public final class GboardNotesEditorActivity extends Activity {
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        saveAndFinish();
+        saveAndCloseToKeyboard();
     }
 
     @Override
@@ -173,7 +175,7 @@ public final class GboardNotesEditorActivity extends Activity {
     private View buildContentView(KeyboardNote existing) {
         final FrameLayout scrim = new FrameLayout(this);
         scrim.setBackgroundColor(palette.scrim);
-        scrim.setOnClickListener(v -> saveAndFinish());
+        scrim.setOnClickListener(v -> saveAndCloseToKeyboard());
 
         sheetContainer = new FrameLayout(this);
         sheetContainer.setClickable(true);
@@ -185,14 +187,25 @@ public final class GboardNotesEditorActivity extends Activity {
         sheet.setOrientation(LinearLayout.VERTICAL);
         sheet.setPadding(dp(8), dp(6), dp(8), dp(10));
 
-        // Compact header: [×] [Title input inline] [Copy] [Delete] [Done]
+        // Compact header: [⌄ Notes menu / × Close] [Title inline] [Copy] [Delete] [Done]
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
         topBar.setPadding(dp(2), dp(2), dp(6), dp(2));
 
-        topBar.addView(buildIconButton(
-                NotesIcons.CLOSE, palette.secondaryText, 20, "Close", this::saveAndFinish));
+        leadingButton = buildIconButton(
+                fromImePanel ? NotesIcons.CHEVRON_DOWN : NotesIcons.CLOSE,
+                palette.secondaryText,
+                20,
+                fromImePanel ? "Show saved notes" : "Close",
+                () -> {
+                    if (fromImePanel) {
+                        saveAndOpenNotesMenu();
+                    } else {
+                        saveAndCloseToKeyboard();
+                    }
+                });
+        topBar.addView(leadingButton);
 
         titleInput = new EditText(this);
         titleInput.setBackground(null);
@@ -236,7 +249,7 @@ public final class GboardNotesEditorActivity extends Activity {
         doneButton.setBackground(rippleRounded(palette.accentSurface, palette.ripple, dp(17)));
         doneButton.setClickable(true);
         doneButton.setFocusable(true);
-        doneButton.setOnClickListener(v -> saveAndFinish());
+        doneButton.setOnClickListener(v -> saveAndCloseToKeyboard());
         LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
         doneLp.setMarginStart(dp(6));
@@ -477,7 +490,26 @@ public final class GboardNotesEditorActivity extends Activity {
         editingNoteId = note.id;
     }
 
-    private void saveAndFinish() {
+    private void updateLeadingButton() {
+        if (leadingButton == null) {
+            return;
+        }
+        leadingButton.setImageDrawable(NotesIcons.create(
+                this,
+                fromImePanel ? NotesIcons.CHEVRON_DOWN : NotesIcons.CLOSE,
+                palette.secondaryText,
+                20));
+        leadingButton.setContentDescription(fromImePanel ? "Show saved notes" : "Close");
+    }
+
+    private void saveAndCloseToKeyboard() {
+        saveIfNeeded();
+        committedOrDiscarded = true;
+        GboardKeyboardNotesRuntime.clearReopenAfterEditor();
+        finish();
+    }
+
+    private void saveAndOpenNotesMenu() {
         saveIfNeeded();
         committedOrDiscarded = true;
         if (fromImePanel) {

@@ -61,6 +61,10 @@ public final class GboardKeyboardNotesRuntime {
         reopenAfterEditorUntilMs = SystemClock.uptimeMillis() + EDITOR_REOPEN_WINDOW_MS;
     }
 
+    static void clearReopenAfterEditor() {
+        reopenAfterEditorUntilMs = 0L;
+    }
+
     public static void onAccessPointClicked() {
         try {
             if (Looper.myLooper() != Looper.getMainLooper()) {
@@ -81,7 +85,8 @@ public final class GboardKeyboardNotesRuntime {
                 dismissPanel(host);
                 return;
             }
-            openPanel(host, context, settings, true);
+            // Single-tap Notes icon opens a blank note directly for zero-friction capture.
+            launchEditor(context, host, null);
         } catch (Throwable ignored) {
             // Access Point callbacks must fail closed.
         }

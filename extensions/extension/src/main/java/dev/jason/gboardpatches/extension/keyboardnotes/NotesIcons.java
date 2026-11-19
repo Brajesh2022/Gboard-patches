@@ -25,6 +25,7 @@ final class NotesIcons {
     static final int DELETE = 8;
     static final int CLOSE = 9;
     static final int NOTE_OUTLINE = 10;
+    static final int CHEVRON_DOWN = 11;
 
     private NotesIcons() {
     }
@@ -102,6 +103,9 @@ final class NotesIcons {
                     break;
                 case NOTE_OUTLINE:
                     drawNoteOutline(canvas);
+                    break;
+                case CHEVRON_DOWN:
+                    drawChevronDown(canvas);
                     break;
                 default:
                     break;
@@ -257,6 +261,14 @@ final class NotesIcons {
 
             canvas.drawLine(8f, 9.2f, 16f, 9.2f, strokePaint);
             canvas.drawLine(8f, 12.8f, 12.5f, 12.8f, strokePaint);
+        }
+
+        private void drawChevronDown(Canvas canvas) {
+            path.reset();
+            path.moveTo(6.5f, 9.2f);
+            path.lineTo(12f, 14.8f);
+            path.lineTo(17.5f, 9.2f);
+            canvas.drawPath(path, strokePaint);
         }
 
         @Override
