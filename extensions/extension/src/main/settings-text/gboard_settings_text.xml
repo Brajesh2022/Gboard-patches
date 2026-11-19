@@ -3976,4 +3976,76 @@
         <translation locale="en">Auto</translation>
         <translation locale="zh-Hant">自動</translation>
     </string>
+    <string name="gboard_keyboard_notes_title">
+        <translation locale="en">Keyboard Notes</translation>
+        <translation locale="zh-Hant">鍵盤筆記</translation>
+    </string>
+    <string name="gboard_keyboard_notes_summary">
+        <translation locale="en">Persistent editable notes right inside Gboard.</translation>
+        <translation locale="zh-Hant">在 Gboard 內隨時新增、編輯與插入永久筆記。</translation>
+    </string>
+    <string name="gboard_keyboard_notes_page_summary">
+        <translation locale="en">Add the Notes button from Gboard\'s 4-dot toolbar menu to view, edit, and insert persistent notes from any app.</translation>
+        <translation locale="zh-Hant">從 Gboard 工具列四點選單加入「筆記」按鈕，即可在任何應用程式快速檢視、編輯與插入永久筆記。</translation>
+    </string>
+    <string name="gboard_keyboard_notes_master_summary">
+        <translation locale="en">Show Notes in Gboard\'s toolbar menu. Restart Gboard after toggling.</translation>
+        <translation locale="zh-Hant">在 Gboard 工具列選單顯示筆記入口。切換後需重啟 Gboard。</translation>
+    </string>
+    <string name="gboard_keyboard_notes_error">
+        <translation locale="en">Unable to load Keyboard Notes settings.</translation>
+        <translation locale="zh-Hant">無法載入鍵盤筆記設定。</translation>
+    </string>
+    <string name="gboard_keyboard_notes_section_panel">
+        <translation locale="en">Panel</translation>
+        <translation locale="zh-Hant">面板</translation>
+    </string>
+    <string name="gboard_keyboard_notes_layout_title">
+        <translation locale="en">Panel layout</translation>
+        <translation locale="zh-Hant">面板排列方式</translation>
+    </string>
+    <string name="gboard_keyboard_notes_layout_summary">
+        <translation locale="en">Choose between a single-column list or a 2-column grid.</translation>
+        <translation locale="zh-Hant">選擇單欄清單或雙欄格狀顯示。</translation>
+    </string>
+    <string name="gboard_keyboard_notes_layout_list">
+        <translation locale="en">1 column</translation>
+        <translation locale="zh-Hant">單欄清單</translation>
+    </string>
+    <string name="gboard_keyboard_notes_layout_grid">
+        <translation locale="en">2 columns</translation>
+        <translation locale="zh-Hant">雙欄格狀</translation>
+    </string>
+    <string name="gboard_keyboard_notes_close_after_insert_title">
+        <translation locale="en">Close panel after inserting</translation>
+        <translation locale="zh-Hant">插入後自動關閉面板</translation>
+    </string>
+    <string name="gboard_keyboard_notes_close_after_insert_summary">
+        <translation locale="en">Return to the keyboard immediately after inserting a note.</translation>
+        <translation locale="zh-Hant">插入筆記文字後，立即返回鍵盤畫面。</translation>
+    </string>
+    <string name="gboard_keyboard_notes_capture_button_title">
+        <translation locale="en">Show Save-from-field button</translation>
+        <translation locale="zh-Hant">顯示「儲存輸入框文字」按鈕</translation>
+    </string>
+    <string name="gboard_keyboard_notes_capture_button_summary">
+        <translation locale="en">Save selected text or the current field directly into Notes in one tap.</translation>
+        <translation locale="zh-Hant">在筆記面板頂部提供一鍵擷取選取或輸入框文字並存成筆記的按鈕。</translation>
+    </string>
+    <string name="gboard_keyboard_notes_section_notes">
+        <translation locale="en">Saved notes</translation>
+        <translation locale="zh-Hant">已儲存的筆記</translation>
+    </string>
+    <string name="gboard_keyboard_notes_add_title">
+        <translation locale="en">New note</translation>
+        <translation locale="zh-Hant">新增筆記</translation>
+    </string>
+    <string name="gboard_keyboard_notes_add_summary">
+        <translation locale="en">Create a new persistent note.</translation>
+        <translation locale="zh-Hant">建立一則新的永久筆記。</translation>
+    </string>
+    <string name="gboard_keyboard_notes_pinned_tag">
+        <translation locale="en">Pinned</translation>
+        <translation locale="zh-Hant">已釘選</translation>
+    </string>
 </settings-text>

@@ -8,6 +8,7 @@ import java.util.List;
 
 import dev.jason.gboardpatches.extension.R;
 import dev.jason.gboardpatches.extension.editingaccesspoints.GboardEditingAccessPointsSettingsFeature;
+import dev.jason.gboardpatches.extension.keyboardnotes.GboardKeyboardNotesSettingsFeature;
 import dev.jason.gboardpatches.extension.calculator.GboardCalculatorSettingsFeature;
 import dev.jason.gboardpatches.extension.cursortrackpad.GboardCursorTrackpadSettingsFeature;
 import dev.jason.gboardpatches.extension.longpressquickactions.GboardLongPressQuickActionsSettingsFeature;
@@ -50,7 +51,8 @@ public final class GboardKeyboardToolsSettingsGroupFeature
                         new GboardFloatingWebSearchSettingsFeature(context),
                         new GboardCalculatorSettingsFeature(context),
                         new GboardSwipeDismissSettingsFeature(context),
-                        new GboardKeypressHapticsSettingsFeature(context)));
+                        new GboardKeypressHapticsSettingsFeature(context),
+                        new GboardKeyboardNotesSettingsFeature(context)));
     }
 
     @Override
