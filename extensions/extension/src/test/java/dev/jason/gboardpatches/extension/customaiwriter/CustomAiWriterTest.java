@@ -498,7 +498,12 @@ public final class CustomAiWriterTest {
         hostField.setText("I am happy today");
         hostField.setSelection(5, 10); // "happy" selected
         android.view.inputmethod.InputConnection ic =
-                new android.view.inputmethod.BaseInputConnection(hostField, true);
+                new android.view.inputmethod.BaseInputConnection(hostField, true) {
+                    @Override
+                    public android.text.Editable getEditable() {
+                        return hostField.getText();
+                    }
+                };
 
         CustomAiEditorBridge bridge = new CustomAiEditorBridge();
         CustomAiEditorBridge.UndoRecord replaceUndo =
