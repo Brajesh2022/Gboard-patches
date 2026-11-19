@@ -3789,8 +3789,8 @@
         <translation locale="zh-Hant">自訂 AI 寫作工具</translation>
     </string>
     <string name="gboard_custom_ai_summary">
-        <translation locale="en">Use your own Gemini API key and customizable system prompts right from the keyboard.</translation>
-        <translation locale="zh-Hant">使用自己的 Gemini API 金鑰與自訂系統提示詞，直接在鍵盤上進行寫作與校對。</translation>
+        <translation locale="en">Use Gemini, NVIDIA NIM, Groq, OpenRouter, or any OpenAI-compatible API with customizable prompts right from the keyboard.</translation>
+        <translation locale="zh-Hant">使用 Gemini、NVIDIA NIM、Groq、OpenRouter 或任意 OpenAI 相容 API 與自訂提示詞，直接在鍵盤上進行寫作與校對。</translation>
     </string>
     <string name="gboard_custom_ai_error">
         <translation locale="en">Unable to open Custom AI Writing Tools settings.</translation>
@@ -3801,28 +3801,48 @@
         <translation locale="zh-Hant">將自訂 AI 工具加入 Gboard 工具列選單，可自由拖曳至頂部工具列。</translation>
     </string>
     <string name="gboard_custom_ai_section_api">
-        <translation locale="en">Gemini API</translation>
-        <translation locale="zh-Hant">Gemini API</translation>
+        <translation locale="en">AI provider</translation>
+        <translation locale="zh-Hant">AI 服務提供者</translation>
+    </string>
+    <string name="gboard_custom_ai_provider_title">
+        <translation locale="en">Provider</translation>
+        <translation locale="zh-Hant">提供者</translation>
+    </string>
+    <string name="gboard_custom_ai_provider_summary">
+        <translation locale="en">Switch between Gemini, NVIDIA NIM, Groq, OpenRouter, Cerebras, Mistral, and more.</translation>
+        <translation locale="zh-Hant">切換 Gemini、NVIDIA NIM、Groq、OpenRouter、Cerebras、Mistral 或自訂端點。</translation>
+    </string>
+    <string name="gboard_custom_ai_base_url_title">
+        <translation locale="en">Base URL</translation>
+        <translation locale="zh-Hant">自訂端點網址</translation>
+    </string>
+    <string name="gboard_custom_ai_base_url_summary">
+        <translation locale="en">OpenAI-compatible base URL (for example https://api.example.com/v1).</translation>
+        <translation locale="zh-Hant">OpenAI 相容 API 基礎網址（例如 https://api.example.com/v1）。</translation>
     </string>
     <string name="gboard_custom_ai_api_key_title">
         <translation locale="en">API key</translation>
         <translation locale="zh-Hant">API 金鑰</translation>
     </string>
     <string name="gboard_custom_ai_api_key_summary">
-        <translation locale="en">Stored privately on device and never included in backups.</translation>
-        <translation locale="zh-Hant">僅私密儲存於本機，絕不包含在設定備份中。</translation>
+        <translation locale="en">Saved per provider on this device and never included in backups.</translation>
+        <translation locale="zh-Hant">依提供者分別私密儲存於本機，絕不包含在設定備份中。</translation>
     </string>
     <string name="gboard_custom_ai_not_set">
         <translation locale="en">Not set</translation>
         <translation locale="zh-Hant">未設定</translation>
+    </string>
+    <string name="gboard_custom_ai_optional">
+        <translation locale="en">Optional</translation>
+        <translation locale="zh-Hant">選填</translation>
     </string>
     <string name="gboard_custom_ai_model_title">
         <translation locale="en">Model</translation>
         <translation locale="zh-Hant">模型</translation>
     </string>
     <string name="gboard_custom_ai_model_summary">
-        <translation locale="en">Choose a fast Gemini model or enter any custom model ID.</translation>
-        <translation locale="zh-Hant">選擇快速的 Gemini 模型或輸入任意自訂模型 ID。</translation>
+        <translation locale="en">Search fetched models, pick a preset, or enter any custom model ID.</translation>
+        <translation locale="zh-Hant">搜尋已取得的模型、選擇預設模型或輸入任意自訂模型 ID。</translation>
     </string>
     <string name="gboard_custom_ai_model_custom">
         <translation locale="en">Custom model…</translation>
@@ -3833,36 +3853,44 @@
         <translation locale="zh-Hant">取得可用模型清單</translation>
     </string>
     <string name="gboard_custom_ai_fetch_models_summary">
-        <translation locale="en">Load live Gemini models directly from your API key.</translation>
-        <translation locale="zh-Hant">直接從您的 API 金鑰載入最新的 Gemini 模型。</translation>
+        <translation locale="en">Load live models directly from the selected provider.</translation>
+        <translation locale="zh-Hant">直接從所選提供者載入最新可用模型。</translation>
     </string>
     <string name="gboard_custom_ai_fetching_models">
-        <translation locale="en">Fetching Gemini models…</translation>
-        <translation locale="zh-Hant">正在取得 Gemini 模型…</translation>
+        <translation locale="en">Fetching available models…</translation>
+        <translation locale="zh-Hant">正在取得可用模型…</translation>
     </string>
     <string name="gboard_custom_ai_no_models">
-        <translation locale="en">No compatible Gemini models found.</translation>
-        <translation locale="zh-Hant">找不到相容的 Gemini 模型。</translation>
+        <translation locale="en">No compatible chat models found.</translation>
+        <translation locale="zh-Hant">找不到相容的對話模型。</translation>
     </string>
     <string name="gboard_custom_ai_test_title">
         <translation locale="en">Test connection</translation>
         <translation locale="zh-Hant">測試連線</translation>
     </string>
     <string name="gboard_custom_ai_test_summary">
-        <translation locale="en">Verify your API key and check response speed.</translation>
-        <translation locale="zh-Hant">驗證您的 API 金鑰並檢查回應速度。</translation>
+        <translation locale="en">Verify your active provider, API key, and response speed.</translation>
+        <translation locale="zh-Hant">驗證目前的提供者、API 金鑰與回應速度。</translation>
     </string>
     <string name="gboard_custom_ai_testing">
         <translation locale="en">Testing connection…</translation>
         <translation locale="zh-Hant">正在測試連線…</translation>
     </string>
     <string name="gboard_custom_ai_missing_key">
-        <translation locale="en">Add your Gemini API key first.</translation>
-        <translation locale="zh-Hant">請先輸入您的 Gemini API 金鑰。</translation>
+        <translation locale="en">Add your API key first.</translation>
+        <translation locale="zh-Hant">請先輸入 API 金鑰。</translation>
+    </string>
+    <string name="gboard_custom_ai_missing_url">
+        <translation locale="en">Set your custom Base URL first.</translation>
+        <translation locale="zh-Hant">請先設定自訂端點網址。</translation>
     </string>
     <string name="gboard_custom_ai_section_tools">
         <translation locale="en">Writing tools</translation>
         <translation locale="zh-Hant">寫作工具</translation>
+    </string>
+    <string name="gboard_custom_ai_tools_drag_hint">
+        <translation locale="en">Tap a tool to edit its prompt. Drag the handle to reorder.</translation>
+        <translation locale="zh-Hant">點擊工具可編輯提示詞，拖曳右側控制柄即可調整順序。</translation>
     </string>
     <string name="gboard_custom_ai_tool_toolbar_menu">
         <translation locale="en">In toolbar menu</translation>

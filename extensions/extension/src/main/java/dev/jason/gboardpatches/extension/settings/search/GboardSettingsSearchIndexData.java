@@ -97,6 +97,7 @@ final class GboardSettingsSearchIndexData {
     static final int[][] ENTRIES = {
             {0, R.string.gboard_patches_group_ai_voice_title, R.string.gboard_patches_group_ai_voice_summary, 1},
             {1, R.string.gboard_custom_ai_title, R.string.gboard_custom_ai_summary, 1},
+            {1, R.string.gboard_custom_ai_provider_title, R.string.gboard_custom_ai_provider_summary, 0},
             {1, R.string.gboard_custom_ai_api_key_title, R.string.gboard_custom_ai_api_key_summary, 0},
             {1, R.string.gboard_custom_ai_model_title, R.string.gboard_custom_ai_model_summary, 0},
             {1, R.string.gboard_custom_ai_fetch_models_title, R.string.gboard_custom_ai_fetch_models_summary, 0},

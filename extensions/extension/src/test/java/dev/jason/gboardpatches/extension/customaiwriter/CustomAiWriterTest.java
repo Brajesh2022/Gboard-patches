@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 @RunWith(RobolectricTestRunner.class)
 public final class CustomAiWriterTest {
@@ -60,25 +61,49 @@ public final class CustomAiWriterTest {
     }
 
     @Test
-    public void secretsPrefFileIsPhysicallySeparateFromBackupPrefFile() {
+    public void providerCatalogIncludesNvidiaAndNormalizesCustomUrls() {
+        assertEquals(10, AiProviderCatalog.all().size());
+        AiProviderCatalog.ProviderSpec nvidia =
+                AiProviderCatalog.resolve(AiProviderCatalog.PROVIDER_NVIDIA);
+        assertEquals("NVIDIA NIM", nvidia.displayName);
+        assertEquals("https://integrate.api.nvidia.com/v1", nvidia.defaultBaseUrl);
+        assertEquals(AiProviderCatalog.Protocol.OPENAI_COMPAT, nvidia.protocol);
+        assertTrue(nvidia.supportsModelFetch);
+
+        assertEquals("https://integrate.api.nvidia.com/v1",
+                AiProviderCatalog.normalizeBaseUrl(
+                        "https://integrate.api.nvidia.com/v1/chat/completions/"));
+        assertEquals("https://api.example.com/v1",
+                AiProviderCatalog.normalizeBaseUrl("api.example.com/v1/models"));
+        assertEquals("http://127.0.0.1:11434/v1",
+                AiProviderCatalog.normalizeBaseUrl("http://127.0.0.1:11434/v1/"));
+    }
+
+    @Test
+    public void secretsPrefFileAndPerProviderKeysAreIsolated() {
         assertNotEquals(
                 GboardCustomAiWriterSettings.PREF_FILE,
                 GboardCustomAiWriterSettings.SECRETS_PREF_FILE);
+        assertEquals(GboardCustomAiWriterSettings.KEY_API_KEY,
+                GboardCustomAiWriterSettings.apiKeyPrefKey(AiProviderCatalog.PROVIDER_GEMINI));
+        assertNotEquals(
+                GboardCustomAiWriterSettings.apiKeyPrefKey(AiProviderCatalog.PROVIDER_GEMINI),
+                GboardCustomAiWriterSettings.apiKeyPrefKey(AiProviderCatalog.PROVIDER_NVIDIA));
         assertEquals("AIza••••9xQ2", GboardCustomAiWriterSettings.maskApiKey("AIzaSyABCDEF12349xQ2"));
         assertEquals("", GboardCustomAiWriterSettings.maskApiKey("   "));
-        assertEquals("gemini-2.5-flash",
-                GboardCustomAiWriterSettings.normalizeModel("models/gemini-2.5-flash"));
+        assertEquals("meta/llama-3.3-70b-instruct:free",
+                GboardCustomAiWriterSettings.normalizeModel("meta/llama-3.3-70b-instruct:free"));
     }
 
     @Test
     public void geminiClientBuildsStructuredPayloadAndParsesNoChange() throws Exception {
         final List<String> capturedBodies = new ArrayList<String>();
-        final List<String> capturedKeys = new ArrayList<String>();
+        final List<Map<String, String>> capturedHeaders = new ArrayList<Map<String, String>>();
         GeminiApiClient client = new GeminiApiClient(new GeminiApiClient.Transport() {
             @Override
-            public GeminiApiClient.HttpResponse postJson(String url, String apiKey, String body,
-                    GeminiApiClient.CancellationHandle cancellation) {
-                capturedKeys.add(apiKey);
+            public GeminiApiClient.HttpResponse postJson(String url, Map<String, String> headers,
+                    String body, GeminiApiClient.CancellationHandle cancellation) {
+                capturedHeaders.add(headers);
                 capturedBodies.add(body);
                 return new GeminiApiClient.HttpResponse(200,
                         "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":"
@@ -86,7 +111,7 @@ public final class CustomAiWriterTest {
             }
 
             @Override
-            public GeminiApiClient.HttpResponse get(String url, String apiKey,
+            public GeminiApiClient.HttpResponse get(String url, Map<String, String> headers,
                     GeminiApiClient.CancellationHandle cancellation) {
                 return new GeminiApiClient.HttpResponse(200, "{}");
             }
@@ -104,13 +129,65 @@ public final class CustomAiWriterTest {
         assertTrue(result.success);
         assertFalse(result.changed);
         assertTrue(result.suggestions.isEmpty());
-        assertEquals("test-key-123", capturedKeys.get(0));
+        assertEquals("test-key-123", capturedHeaders.get(0).get("x-goog-api-key"));
 
         JSONObject sent = new JSONObject(capturedBodies.get(0));
         assertTrue(sent.has("system_instruction"));
         JSONObject genConfig = sent.getJSONObject("generationConfig");
         assertEquals("application/json", genConfig.getString("responseMimeType"));
         assertEquals(0, genConfig.getJSONObject("thinkingConfig").getInt("thinkingBudget"));
+    }
+
+    @Test
+    public void openAiCompatClientHandlesNvidiaStripsThinkBlocksAndRetriesResponseFormat() {
+        final int[] attempts = {0};
+        final List<String> capturedUrls = new ArrayList<String>();
+        final List<Map<String, String>> capturedHeaders = new ArrayList<Map<String, String>>();
+        GeminiApiClient client = new GeminiApiClient(new GeminiApiClient.Transport() {
+            @Override
+            public GeminiApiClient.HttpResponse postJson(String url, Map<String, String> headers,
+                    String body, GeminiApiClient.CancellationHandle cancellation)
+                    throws IOException {
+                attempts[0]++;
+                capturedUrls.add(url);
+                capturedHeaders.add(headers);
+                if (attempts[0] == 1) {
+                    return new GeminiApiClient.HttpResponse(400,
+                            "{\"error\":{\"message\":\"response_format is unsupported\"}}");
+                }
+                return new GeminiApiClient.HttpResponse(200,
+                        "{\"choices\":[{\"message\":{\"content\":"
+                                + "\"<think>checking grammar carefully</think>"
+                                + "{\\\"changed\\\":true,\\\"suggestions\\\":[\\\"He went to school yesterday.\\\"]}\"}}]}");
+            }
+
+            @Override
+            public GeminiApiClient.HttpResponse get(String url, Map<String, String> headers,
+                    GeminiApiClient.CancellationHandle cancellation) {
+                return new GeminiApiClient.HttpResponse(200, "{}");
+            }
+        });
+
+        AiProviderCatalog.ProviderSpec nvidia =
+                AiProviderCatalog.resolve(AiProviderCatalog.PROVIDER_NVIDIA);
+        CustomAiPrompt grammar = GboardCustomAiWriterSettings.defaultPrompts().get(0);
+        GeminiApiClient.GenerationResult result = client.generate(
+                nvidia,
+                nvidia.defaultBaseUrl,
+                "nvapi-secret",
+                "meta/llama-3.3-70b-instruct",
+                grammar,
+                "he go to school yesterday",
+                GboardCustomAiWriterSettings.THINKING_OFF,
+                null);
+
+        assertEquals(2, attempts[0]);
+        assertEquals("https://integrate.api.nvidia.com/v1/chat/completions", capturedUrls.get(0));
+        assertEquals("Bearer nvapi-secret", capturedHeaders.get(0).get("Authorization"));
+        assertTrue(result.success);
+        assertTrue(result.changed);
+        assertEquals(Collections.singletonList("He went to school yesterday."),
+                result.suggestions);
     }
 
     @Test
@@ -126,49 +203,20 @@ public final class CustomAiWriterTest {
     }
 
     @Test
-    public void geminiClientRetriesWithoutThinkingConfigOn400() {
-        final int[] attempts = {0};
-        GeminiApiClient client = new GeminiApiClient(new GeminiApiClient.Transport() {
-            @Override
-            public GeminiApiClient.HttpResponse postJson(String url, String apiKey, String body,
-                    GeminiApiClient.CancellationHandle cancellation) throws IOException {
-                attempts[0]++;
-                if (attempts[0] == 1) {
-                    return new GeminiApiClient.HttpResponse(400,
-                            "{\"error\":{\"message\":\"thinkingConfig is not supported\"}}");
-                }
-                return new GeminiApiClient.HttpResponse(200,
-                        "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":"
-                                + "\"{\\\"changed\\\":true,\\\"suggestions\\\":[\\\"Fixed text\\\"]}\"}]}}]}");
-            }
-
-            @Override
-            public GeminiApiClient.HttpResponse get(String url, String apiKey,
-                    GeminiApiClient.CancellationHandle cancellation) {
-                return new GeminiApiClient.HttpResponse(200, "{}");
-            }
-        });
-
-        CustomAiPrompt grammar = GboardCustomAiWriterSettings.defaultPrompts().get(0);
-        GeminiApiClient.GenerationResult result = client.generate(
-                "key", "gemini-2.5-flash", grammar, "broken txet",
-                GboardCustomAiWriterSettings.THINKING_OFF, null);
-        assertEquals(2, attempts[0]);
-        assertTrue(result.success);
-        assertTrue(result.changed);
-        assertEquals(Collections.singletonList("Fixed text"), result.suggestions);
-    }
-
-    @Test
-    public void geminiClientParsesModelsAndMapsErrors() {
-        String modelsPayload = "{\"models\":["
-                + "{\"name\":\"models/gemini-2.5-flash-lite\",\"supportedGenerationMethods\":[\"generateContent\"]},"
-                + "{\"name\":\"models/text-embedding-004\",\"supportedGenerationMethods\":[\"embedContent\"]},"
-                + "{\"name\":\"models/gemini-2.5-flash-tts\",\"supportedGenerationMethods\":[\"generateContent\"]},"
-                + "{\"name\":\"models/gemini-2.5-pro\",\"supportedGenerationMethods\":[\"generateContent\"]}"
+    public void openAiModelsParserFiltersNonChatAndPrioritizesOpenRouterFree() {
+        String payload = "{\"data\":["
+                + "{\"id\":\"openai/gpt-4o\"},"
+                + "{\"id\":\"text-embedding-3-small\"},"
+                + "{\"id\":\"meta-llama/llama-3.3-70b-instruct:free\"},"
+                + "{\"id\":\"whisper-large-v3\"},"
+                + "{\"id\":\"google/gemma-3-27b-it:free\"}"
                 + "]}";
-        List<String> models = GeminiApiClient.parseModelList(modelsPayload);
-        assertEquals(Arrays.asList("gemini-2.5-flash-lite", "gemini-2.5-pro"), models);
+        List<String> openRouterModels = GeminiApiClient.parseOpenAiModelList(
+                payload, AiProviderCatalog.PROVIDER_OPENROUTER);
+        assertEquals(Arrays.asList(
+                "google/gemma-3-27b-it:free",
+                "meta-llama/llama-3.3-70b-instruct:free",
+                "openai/gpt-4o"), openRouterModels);
     }
 
     @Test

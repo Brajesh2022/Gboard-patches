@@ -3,10 +3,12 @@ package dev.jason.gboardpatches.extension.customaiwriter;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -23,14 +25,14 @@ import android.widget.TextView;
 import java.util.List;
 
 /**
- * Minimalist Google Material 3 inline strip & suggestion card mounted cleanly onto Gboard's
- * input area right below the top toolbar.
+ * Minimalist Google Material 3 inline strip & keyboard-height scrollable suggestion card mounted
+ * cleanly onto Gboard's input area right below the top toolbar.
  */
 final class CustomAiOverlayView {
     static final String OVERLAY_TAG = "gboard-patches-custom-ai-overlay";
     private static final String PROMPT_PICKER_TAG = "gboard-patches-custom-ai-prompt-picker";
     private static final int STRIP_HEIGHT_DP = 44;
-    private static final int MAX_CARD_HEIGHT_DP = 152;
+    private static final int MIN_CARD_MAX_HEIGHT_DP = 180;
     private static final long ANIMATION_MS = 150L;
 
     interface PromptPickerListener {
@@ -45,6 +47,16 @@ final class CustomAiOverlayView {
         void onCopy(String suggestion);
 
         void onDismiss();
+    }
+
+    private static final class KeyboardMetrics {
+        final int topMargin;
+        final int maxBoxHeight;
+
+        KeyboardMetrics(int topMargin, int maxBoxHeight) {
+            this.topMargin = topMargin;
+            this.maxBoxHeight = maxBoxHeight;
+        }
     }
 
     private CustomAiOverlayView() {
@@ -104,7 +116,7 @@ final class CustomAiOverlayView {
         bar.addView(scroll, scrollParams);
         bar.addView(buildCloseButton(context, palette, listener::onDismiss));
 
-        attach(host, bar, dp(context, STRIP_HEIGHT_DP));
+        attachStrip(host, bar, dp(context, STRIP_HEIGHT_DP));
     }
 
     @SuppressLint("SetTextI18n")
@@ -136,7 +148,7 @@ final class CustomAiOverlayView {
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         bar.addView(buildCloseButton(context, palette, onCancel));
-        attach(host, bar, dp(context, STRIP_HEIGHT_DP));
+        attachStrip(host, bar, dp(context, STRIP_HEIGHT_DP));
     }
 
     static void showSuggestions(FrameLayout host, String promptName, List<String> suggestions,
@@ -146,11 +158,7 @@ final class CustomAiOverlayView {
         }
         Context context = host.getContext();
         CustomAiOverlayPalette palette = CustomAiOverlayPalette.from(context);
-
-        if (suggestions.size() == 1 && isCompactSingleLine(suggestions.get(0))) {
-            showSingleLineSuggestion(host, suggestions.get(0), palette, listener);
-            return;
-        }
+        KeyboardMetrics metrics = resolveKeyboardMetrics(host);
 
         LinearLayout card = new LinearLayout(context);
         card.setTag(OVERLAY_TAG);
@@ -158,42 +166,50 @@ final class CustomAiOverlayView {
         card.setBackground(roundedStroke(
                 palette.containerSurface, palette.hairlineStroke, dp(context, 18), dp(context, 1)));
         card.setElevation(dp(context, 8));
-        card.setPadding(dp(context, 6), dp(context, 4), dp(context, 6), dp(context, 6));
+        card.setPadding(dp(context, 8), dp(context, 4), dp(context, 8), dp(context, 8));
 
-        // Compact header bar (prompt name + close button — subtle, Google-minimal).
+        // Slim pinned header (prompt name + dismiss button — always reachable while scrolling).
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(context, 8), dp(context, 2), dp(context, 2), dp(context, 2));
+        header.setPadding(dp(context, 6), 0, 0, dp(context, 2));
 
         TextView title = new TextView(context);
         title.setText(promptName == null ? "" : promptName);
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         title.setTextColor(palette.secondaryText);
+        title.setSingleLine(true);
+        title.setEllipsize(TextUtils.TruncateAt.END);
         header.addView(title, new LinearLayout.LayoutParams(
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         header.addView(buildCloseButton(context, palette, listener::onDismiss));
         card.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 30)));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 32)));
 
-        ScrollView scroll = new ScrollView(context);
+        // Scrollable suggestion container — zero truncation, grows naturally up to keyboard height.
+        final ScrollView scroll = new ScrollView(context);
         scroll.setVerticalScrollBarEnabled(true);
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
+        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(dp(context, 16));
+        styleScrollbar(context, scroll, palette);
 
-        LinearLayout list = new LinearLayout(context);
+        final LinearLayout list = new LinearLayout(context);
         list.setOrientation(LinearLayout.VERTICAL);
+        list.setPadding(0, 0, dp(context, 6), 0);
+
         for (int index = 0; index < suggestions.size(); index++) {
             final String text = suggestions.get(index);
             TextView item = new TextView(context);
             item.setText(text);
-            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+            item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             item.setLineSpacing(dp(context, 2), 1f);
             item.setTextColor(palette.primaryText);
-            item.setMaxLines(4);
-            item.setEllipsize(TextUtils.TruncateAt.END);
-            item.setPadding(dp(context, 12), dp(context, 8), dp(context, 12), dp(context, 8));
-            item.setBackground(rippleRounded(palette.chipSurface, palette.ripple, dp(context, 12)));
+            item.setSingleLine(false);
+            item.setPadding(dp(context, 14), dp(context, 10), dp(context, 14), dp(context, 10));
+            item.setBackground(rippleRounded(palette.chipSurface, palette.ripple, dp(context, 14)));
             item.setClickable(true);
             item.setFocusable(true);
             item.setOnClickListener(v -> listener.onAccept(text));
@@ -204,54 +220,18 @@ final class CustomAiOverlayView {
             LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (index > 0) {
-                itemParams.topMargin = dp(context, 4);
+                itemParams.topMargin = dp(context, 6);
             }
             list.addView(item, itemParams);
         }
+
         scroll.addView(list, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f);
         card.addView(scroll, scrollParams);
 
-        attachConstrainedCard(host, card, dp(context, MAX_CARD_HEIGHT_DP));
-    }
-
-    private static void showSingleLineSuggestion(FrameLayout host, final String suggestion,
-            CustomAiOverlayPalette palette, SuggestionListener listener) {
-        Context context = host.getContext();
-        LinearLayout bar = buildStripContainer(context, palette);
-
-        HorizontalScrollView scroll = new HorizontalScrollView(context);
-        scroll.setFillViewport(true);
-        scroll.setHorizontalScrollBarEnabled(false);
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
-
-        TextView text = new TextView(context);
-        text.setText(suggestion);
-        text.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-        text.setTextColor(palette.primaryText);
-        text.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        text.setSingleLine(true);
-        text.setPadding(dp(context, 12), 0, dp(context, 12), 0);
-        text.setBackground(rippleRounded(palette.chipSurface, palette.ripple, dp(context, 16)));
-        text.setClickable(true);
-        text.setFocusable(true);
-        text.setOnClickListener(v -> listener.onAccept(suggestion));
-        text.setOnLongClickListener(v -> {
-            listener.onCopy(suggestion);
-            return true;
-        });
-
-        scroll.addView(text, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
-
-        LinearLayout.LayoutParams scrollParams = new LinearLayout.LayoutParams(
-                0, dp(context, 34), 1f);
-        scrollParams.setMarginStart(dp(context, 4));
-        bar.addView(scroll, scrollParams);
-        bar.addView(buildCloseButton(context, palette, listener::onDismiss));
-        attach(host, bar, dp(context, STRIP_HEIGHT_DP));
+        attachScrollableCard(host, card, scroll, list, metrics);
     }
 
     @SuppressLint("SetTextI18n")
@@ -287,7 +267,27 @@ final class CustomAiOverlayView {
             bar.addView(buildCloseButton(context, palette, onDismiss));
         }
 
-        attach(host, bar, dp(context, 40));
+        attachStrip(host, bar, dp(context, 40));
+    }
+
+    private static void styleScrollbar(Context context, ScrollView scroll,
+            CustomAiOverlayPalette palette) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            try {
+                GradientDrawable thumb = new GradientDrawable();
+                int thumbColor = Color.argb(
+                        0x70,
+                        Color.red(palette.secondaryText),
+                        Color.green(palette.secondaryText),
+                        Color.blue(palette.secondaryText));
+                thumb.setColor(thumbColor);
+                thumb.setCornerRadius(dp(context, 3));
+                thumb.setSize(dp(context, 4), dp(context, 28));
+                scroll.setVerticalScrollbarThumbDrawable(thumb);
+            } catch (Throwable ignored) {
+                // Keep platform default scrollbar thumb.
+            }
+        }
     }
 
     private static LinearLayout buildStripContainer(Context context,
@@ -345,34 +345,63 @@ final class CustomAiOverlayView {
         return close;
     }
 
-    private static void attach(FrameLayout host, View overlay, int heightPx) {
+    private static void attachStrip(FrameLayout host, View overlay, int heightPx) {
         Context context = host.getContext();
-        int topMargin = resolveTopMargin(host);
+        KeyboardMetrics metrics = resolveKeyboardMetrics(host);
         int width = Math.max(dp(context, 240), host.getWidth() - dp(context, 20));
         dismiss(host);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, heightPx);
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        params.topMargin = topMargin;
+        params.topMargin = metrics.topMargin;
         animateIn(overlay, context);
         host.addView(overlay, params);
         overlay.bringToFront();
     }
 
-    private static void attachConstrainedCard(FrameLayout host, View card, int maxHeightPx) {
+    private static void attachScrollableCard(FrameLayout host, LinearLayout card,
+            final ScrollView scroll, final LinearLayout list, KeyboardMetrics metrics) {
         Context context = host.getContext();
-        int topMargin = resolveTopMargin(host);
-        int width = Math.max(dp(context, 260), host.getWidth() - dp(context, 20));
+        int width = Math.max(dp(context, 260), host.getWidth() - dp(context, 16));
+        int innerWidth = Math.max(dp(context, 220), width - dp(context, 16));
         dismiss(host);
-        card.measure(
-                View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(maxHeightPx, View.MeasureSpec.AT_MOST));
-        int measuredHeight = Math.min(maxHeightPx, Math.max(dp(context, 72), card.getMeasuredHeight()));
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, measuredHeight);
+
+        // Measure the natural full height of all suggestions without clipping.
+        list.measure(
+                View.MeasureSpec.makeMeasureSpec(innerWidth, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        int headerAndPaddingPx = dp(context, 46);
+        int desiredHeight = list.getMeasuredHeight() + headerAndPaddingPx;
+        int finalHeight = Math.min(metrics.maxBoxHeight,
+                Math.max(dp(context, 78), desiredHeight));
+        final boolean scrollable = desiredHeight > metrics.maxBoxHeight;
+
+        if (!scrollable) {
+            scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            finalHeight = ViewGroup.LayoutParams.WRAP_CONTENT;
+        } else {
+            scroll.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        }
+
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(width, finalHeight);
         params.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        params.topMargin = topMargin;
+        params.topMargin = metrics.topMargin;
         animateIn(card, context);
         host.addView(card, params);
         card.bringToFront();
+
+        scroll.post(() -> {
+            try {
+                boolean overflows = list.getHeight() > scroll.getHeight();
+                scroll.setScrollbarFadingEnabled(!overflows);
+                if (overflows) {
+                    scroll.awakenScrollBars(0, true);
+                }
+            } catch (Throwable ignored) {
+                // Ignore detached scroll update.
+            }
+        });
     }
 
     private static void animateIn(View view, Context context) {
@@ -386,16 +415,30 @@ final class CustomAiOverlayView {
                 .start();
     }
 
-    private static int resolveTopMargin(FrameLayout host) {
+    private static KeyboardMetrics resolveKeyboardMetrics(FrameLayout host) {
         Context context = host.getContext();
         int[] hostLocation = new int[2];
         host.getLocationOnScreen(hostLocation);
+        int hostHeight = host.getHeight();
+        int hostBottom = hostLocation[1] + hostHeight;
         int keyboardTop = findKeyboardPanelTop(
                 host, host, hostLocation[1], Integer.MAX_VALUE, 0);
         if (keyboardTop == Integer.MAX_VALUE) {
-            return dp(context, 4);
+            int topMargin = dp(context, 4);
+            int fallbackMax = Math.max(dp(context, MIN_CARD_MAX_HEIGHT_DP),
+                    hostHeight - topMargin - dp(context, 10));
+            return new KeyboardMetrics(topMargin, fallbackMax);
         }
-        return Math.max(dp(context, 2), keyboardTop - hostLocation[1] + dp(context, 4));
+        int topMargin = Math.max(dp(context, 2), keyboardTop - hostLocation[1] + dp(context, 4));
+        int keyboardHeight = Math.max(0, hostBottom - keyboardTop);
+        int maxBoxHeight = Math.max(dp(context, MIN_CARD_MAX_HEIGHT_DP),
+                keyboardHeight - dp(context, 10));
+        if (hostHeight > 0) {
+            maxBoxHeight = Math.min(maxBoxHeight,
+                    Math.max(dp(context, MIN_CARD_MAX_HEIGHT_DP),
+                            hostHeight - topMargin - dp(context, 6)));
+        }
+        return new KeyboardMetrics(topMargin, maxBoxHeight);
     }
 
     private static int findKeyboardPanelTop(FrameLayout host, View current,
@@ -442,10 +485,6 @@ final class CustomAiOverlayView {
 
     private static boolean isOverlayTag(Object tag) {
         return OVERLAY_TAG.equals(tag) || PROMPT_PICKER_TAG.equals(tag);
-    }
-
-    private static boolean isCompactSingleLine(String text) {
-        return text != null && text.indexOf('\n') < 0 && text.length() <= 64;
     }
 
     private static Drawable rippleRounded(int fillColor, int rippleColor, int radiusPx) {

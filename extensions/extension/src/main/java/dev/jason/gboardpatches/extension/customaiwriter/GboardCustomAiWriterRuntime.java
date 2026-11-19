@@ -134,8 +134,14 @@ public final class GboardCustomAiWriterRuntime {
         cancelActiveRequest();
         cancelAutoDismiss();
 
-        if (settings.apiKey.isEmpty()) {
-            showTransientStatus(host, "Add Gemini API key in Settings", null, null,
+        if (settings.providerSpec.requiresApiKey && settings.apiKey.isEmpty()) {
+            showTransientStatus(host,
+                    "Add " + settings.providerSpec.displayName + " API key in Settings",
+                    null, null, NOTICE_DISMISS_MS);
+            return;
+        }
+        if (settings.effectiveBaseUrl.isEmpty()) {
+            showTransientStatus(host, "Set custom endpoint URL in Settings", null, null,
                     NOTICE_DISMISS_MS);
             return;
         }
@@ -164,6 +170,8 @@ public final class GboardCustomAiWriterRuntime {
 
         EXECUTOR.execute(() -> {
             GeminiApiClient.GenerationResult result = CLIENT.generate(
+                    settings.providerSpec,
+                    settings.effectiveBaseUrl,
                     settings.apiKey,
                     settings.model,
                     prompt,

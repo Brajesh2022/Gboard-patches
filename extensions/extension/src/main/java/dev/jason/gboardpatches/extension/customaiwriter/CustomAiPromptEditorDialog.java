@@ -7,7 +7,9 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -23,17 +25,20 @@ import android.widget.TextView;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Native Android dialog for creating, editing, reordering, and live-testing a writing prompt. */
+/** Native Android dialogs for editing prompts, picking/searching models, and setting API keys. */
 final class CustomAiPromptEditorDialog {
     interface Callbacks {
         void onSave(CustomAiPrompt edited, boolean toolbarRegistrationChanged);
 
         void onDelete();
+    }
 
-        void onMove(int delta);
+    interface StringCallback {
+        void accept(String value);
     }
 
     private static final ExecutorService TEST_EXECUTOR = Executors.newSingleThreadExecutor(r -> {
@@ -50,8 +55,6 @@ final class CustomAiPromptEditorDialog {
     static boolean show(
             Activity activity,
             CustomAiPrompt existing,
-            boolean canMoveUp,
-            boolean canMoveDown,
             boolean canDelete,
             Callbacks callbacks,
             Runnable onDismiss) {
@@ -91,7 +94,7 @@ final class CustomAiPromptEditorDialog {
             // System prompt
             container.addView(sectionLabel(activity, palette, "System prompt"));
             EditText promptInput = new EditText(activity);
-            promptInput.setHint("Describe exactly how Gemini should process the text…");
+            promptInput.setHint("Describe exactly how AI should process the text…");
             promptInput.setInputType(
                     InputType.TYPE_CLASS_TEXT
                             | InputType.TYPE_TEXT_FLAG_MULTI_LINE
@@ -125,42 +128,7 @@ final class CustomAiPromptEditorDialog {
             final int[] selectedMax = new int[]{seed.maxSuggestions};
             container.addView(buildSuggestionCountRow(activity, palette, selectedMax));
 
-            // Reorder controls when editing an existing tool
-            final Runnable[] dismissRef = new Runnable[1];
-            if (!isNew && (canMoveUp || canMoveDown)) {
-                LinearLayout moveRow = new LinearLayout(activity);
-                moveRow.setOrientation(LinearLayout.HORIZONTAL);
-                moveRow.setPadding(0, dp(activity, 12), 0, dp(activity, 4));
-                if (canMoveUp) {
-                    Button upButton = new Button(activity);
-                    upButton.setText("Move up");
-                    upButton.setOnClickListener(v -> {
-                        if (callbacks != null) {
-                            callbacks.onMove(-1);
-                        }
-                        if (dismissRef[0] != null) {
-                            dismissRef[0].run();
-                        }
-                    });
-                    moveRow.addView(upButton);
-                }
-                if (canMoveDown) {
-                    Button downButton = new Button(activity);
-                    downButton.setText("Move down");
-                    downButton.setOnClickListener(v -> {
-                        if (callbacks != null) {
-                            callbacks.onMove(1);
-                        }
-                        if (dismissRef[0] != null) {
-                            dismissRef[0].run();
-                        }
-                    });
-                    moveRow.addView(downButton);
-                }
-                container.addView(moveRow);
-            }
-
-            // Inline live prompt tester
+            // Inline live prompt tester (uses active provider + model)
             container.addView(sectionLabel(activity, palette, "Test prompt"));
             EditText testSampleInput = new EditText(activity);
             testSampleInput.setHint("Type a sample sentence to test…");
@@ -191,8 +159,13 @@ final class CustomAiPromptEditorDialog {
                 }
                 GboardCustomAiWriterSettings.Snapshot snap =
                         GboardCustomAiWriterSettings.snapshot(activity);
-                if (snap.apiKey.isEmpty()) {
-                    testOutput.setText("Add your Gemini API key in Settings first.");
+                if (snap.providerSpec.requiresApiKey && snap.apiKey.isEmpty()) {
+                    testOutput.setText("Add your " + snap.providerSpec.displayName
+                            + " API key in Settings first.");
+                    return;
+                }
+                if (snap.effectiveBaseUrl.isEmpty()) {
+                    testOutput.setText("Set your custom endpoint URL in Settings first.");
                     return;
                 }
                 CustomAiPrompt draft = new CustomAiPrompt(
@@ -204,11 +177,19 @@ final class CustomAiPromptEditorDialog {
                         hideUnchangedBox.isChecked(),
                         selectedMax[0]);
                 testButton.setEnabled(false);
-                testOutput.setText("Testing with " + snap.model + "…");
+                testOutput.setText("Testing with " + snap.providerSpec.displayName
+                        + " (" + snap.model + ")…");
                 TEST_EXECUTOR.execute(() -> {
                     GeminiApiClient client = new GeminiApiClient();
                     GeminiApiClient.GenerationResult res = client.generate(
-                            snap.apiKey, snap.model, draft, sample, snap.thinkingMode, null);
+                            snap.providerSpec,
+                            snap.effectiveBaseUrl,
+                            snap.apiKey,
+                            snap.model,
+                            draft,
+                            sample,
+                            snap.thinkingMode,
+                            null);
                     MAIN.post(() -> {
                         if (activity.isFinishing()) {
                             return;
@@ -251,13 +232,8 @@ final class CustomAiPromptEditorDialog {
                 builder.setNeutralButton("Delete", null);
             }
             AlertDialog dialog = builder.create();
-            dismissRef[0] = dialog::dismiss;
             dialog.setOnShowListener(ignored -> {
-                if (dialog.getWindow() != null) {
-                    dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
-                    dialog.getWindow().setSoftInputMode(
-                            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-                }
+                configureKeyboardFlags(dialog);
                 dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                     String name = nameInput.getText() == null
                             ? "" : nameInput.getText().toString().trim();
@@ -317,20 +293,23 @@ final class CustomAiPromptEditorDialog {
     @SuppressLint("SetTextI18n")
     static boolean showApiKeyDialog(
             Activity activity,
+            AiProviderCatalog.ProviderSpec provider,
             String currentKey,
-            GboardPatchesSettingsContractProxy onSave,
+            StringCallback onSave,
             Runnable onDismiss) {
         if (activity == null || activity.isFinishing()) {
             return false;
         }
         try {
+            AiProviderCatalog.ProviderSpec spec = provider != null
+                    ? provider : AiProviderCatalog.resolve(AiProviderCatalog.PROVIDER_GEMINI);
             LinearLayout container = new LinearLayout(activity);
             container.setOrientation(LinearLayout.VERTICAL);
             container.setPadding(dp(activity, 22), dp(activity, 12),
                     dp(activity, 22), dp(activity, 8));
 
             EditText input = new EditText(activity);
-            input.setHint("AIza…");
+            input.setHint(spec.apiKeyHint);
             input.setSingleLine(true);
             input.setInputType(
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -352,9 +331,14 @@ final class CustomAiPromptEditorDialog {
             });
             container.addView(reveal);
 
+            String note = spec.requiresApiKey
+                    ? "Stored privately on this device for " + spec.displayName
+                            + " and excluded from JSON backups."
+                    : "Optional for local endpoints (like Ollama). Stored privately and excluded from backups.";
+
             AlertDialog dialog = new AlertDialog.Builder(activity)
-                    .setTitle("Gemini API key")
-                    .setMessage("Stored privately on this device and excluded from JSON backups.")
+                    .setTitle(spec.displayName + " API key")
+                    .setMessage(note)
                     .setView(container)
                     .setPositiveButton("Save", (d, w) -> {
                         String value = input.getText() == null
@@ -370,13 +354,7 @@ final class CustomAiPromptEditorDialog {
                     })
                     .setNegativeButton("Cancel", null)
                     .create();
-            dialog.setOnShowListener(ignored -> {
-                if (dialog.getWindow() != null) {
-                    dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
-                    dialog.getWindow().setSoftInputMode(
-                            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-                }
-            });
+            dialog.setOnShowListener(ignored -> configureKeyboardFlags(dialog));
             dialog.setOnDismissListener(ignored -> {
                 if (onDismiss != null) {
                     onDismiss.run();
@@ -389,8 +367,140 @@ final class CustomAiPromptEditorDialog {
         }
     }
 
-    interface GboardPatchesSettingsContractProxy {
-        void accept(String value);
+    /**
+     * Searchable model picker dialog designed for large provider catalogs (NVIDIA NIM,
+     * OpenRouter, Groq, Gemini) plus direct custom model ID entry.
+     */
+    @SuppressLint("SetTextI18n")
+    static boolean showModelPickerDialog(
+            Activity activity,
+            String providerName,
+            List<String> models,
+            String currentModel,
+            StringCallback onSelected,
+            Runnable onCustomRequested,
+            Runnable onDismiss) {
+        if (activity == null || activity.isFinishing()) {
+            return false;
+        }
+        try {
+            final CustomAiOverlayPalette palette = CustomAiOverlayPalette.from(activity);
+            final List<String> allModels = models == null
+                    ? new ArrayList<String>() : new ArrayList<String>(models);
+
+            LinearLayout root = new LinearLayout(activity);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setPadding(dp(activity, 20), dp(activity, 10),
+                    dp(activity, 20), dp(activity, 6));
+
+            EditText searchInput = new EditText(activity);
+            searchInput.setHint("Search " + allModels.size() + " models (e.g. llama, flash, :free)…");
+            searchInput.setSingleLine(true);
+            searchInput.setInputType(InputType.TYPE_CLASS_TEXT);
+            root.addView(searchInput);
+
+            TextView countLabel = new TextView(activity);
+            countLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f);
+            countLabel.setTextColor(palette.secondaryText);
+            countLabel.setPadding(dp(activity, 4), dp(activity, 4), dp(activity, 4), dp(activity, 6));
+            root.addView(countLabel);
+
+            ScrollView scroll = new ScrollView(activity);
+            scroll.setVerticalScrollBarEnabled(true);
+            final LinearLayout list = new LinearLayout(activity);
+            list.setOrientation(LinearLayout.VERTICAL);
+            scroll.addView(list, new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            root.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(activity, 300)));
+
+            final AlertDialog dialog = new AlertDialog.Builder(activity)
+                    .setTitle(providerName + " model")
+                    .setView(root)
+                    .setNeutralButton("Custom model…", (d, w) -> {
+                        if (onCustomRequested != null) {
+                            onCustomRequested.run();
+                        }
+                    })
+                    .setNegativeButton("Cancel", null)
+                    .create();
+
+            final Runnable render = () -> {
+                String query = searchInput.getText() == null
+                        ? "" : searchInput.getText().toString().trim().toLowerCase(Locale.ROOT);
+                list.removeAllViews();
+                int shown = 0;
+                for (final String modelId : allModels) {
+                    if (!query.isEmpty() && !modelId.toLowerCase(Locale.ROOT).contains(query)) {
+                        continue;
+                    }
+                    shown++;
+                    boolean selected = modelId.equals(currentModel);
+                    TextView row = new TextView(activity);
+                    row.setText(selected ? "✓  " + modelId : modelId);
+                    row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    row.setTypeface(selected
+                            ? Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                            : Typeface.DEFAULT);
+                    row.setTextColor(selected ? palette.accentText : palette.primaryText);
+                    row.setPadding(dp(activity, 12), dp(activity, 10),
+                            dp(activity, 12), dp(activity, 10));
+                    GradientDrawable bg = new GradientDrawable();
+                    bg.setCornerRadius(dp(activity, 12));
+                    bg.setColor(selected ? palette.accentSurface : 0x00000000);
+                    row.setBackground(bg);
+                    row.setClickable(true);
+                    row.setFocusable(true);
+                    row.setOnClickListener(v -> {
+                        if (onSelected != null) {
+                            onSelected.accept(modelId);
+                        }
+                        dialog.dismiss();
+                    });
+                    list.addView(row, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+                }
+                countLabel.setText(shown == 0
+                        ? "No matching models — tap Custom model… to enter any ID."
+                        : shown + (shown == 1 ? " model" : " models"));
+            };
+
+            searchInput.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                }
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    render.run();
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                }
+            });
+            render.run();
+
+            dialog.setOnShowListener(ignored -> configureKeyboardFlags(dialog));
+            dialog.setOnDismissListener(ignored -> {
+                if (onDismiss != null) {
+                    onDismiss.run();
+                }
+            });
+            dialog.show();
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static void configureKeyboardFlags(AlertDialog dialog) {
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+            dialog.getWindow().setSoftInputMode(
+                    WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
     }
 
     private static View buildIconPicker(Activity activity, CustomAiOverlayPalette palette,

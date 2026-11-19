@@ -9,7 +9,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -22,7 +24,6 @@ import dev.jason.gboardpatches.extension.settings.GboardSettingsText;
 /** Native Material 3 Expressive settings screen for Custom AI Writing Tools. */
 public final class GboardCustomAiWriterSettingsFeature
         implements GboardPatchesSettingsContract.Feature {
-    private static final String CUSTOM_MODEL_SENTINEL = "__custom_model__";
     private static final ExecutorService SETTINGS_EXECUTOR =
             Executors.newSingleThreadExecutor(runnable -> {
                 Thread thread = new Thread(runnable, "gboard-custom-ai-settings");
@@ -33,7 +34,8 @@ public final class GboardCustomAiWriterSettingsFeature
 
     private final Context context;
     private volatile String lastConnectionStatus = "";
-    private volatile List<String> fetchedModels = Collections.emptyList();
+    private final Map<String, List<String>> fetchedModelsByProvider =
+            new ConcurrentHashMap<String, List<String>>();
 
     public GboardCustomAiWriterSettingsFeature(Context context) {
         this.context = context;
@@ -81,6 +83,7 @@ public final class GboardCustomAiWriterSettingsFeature
         GboardCustomAiWriterSettings.Snapshot snap = GboardCustomAiWriterSettings.snapshot(owner);
         observeToolbarSignature(snap);
         boolean enabled = snap.enabled;
+        AiProviderCatalog.ProviderSpec provider = snap.providerSpec;
 
         List<GboardPatchesSettingsContract.Section> sections =
                 new ArrayList<GboardPatchesSettingsContract.Section>();
@@ -98,29 +101,61 @@ public final class GboardCustomAiWriterSettingsFeature
                 .setMasterToggle(true));
         sections.add(new GboardPatchesSettingsContract.Section(null, masterRows));
 
-        // 2. Gemini API section
+        // 2. AI Provider & Connection section
         List<GboardPatchesSettingsContract.Row> apiRows =
                 new ArrayList<GboardPatchesSettingsContract.Row>();
+
+        apiRows.add(new GboardPatchesSettingsContract.SelectorRow(
+                text(R.string.gboard_custom_ai_provider_title),
+                text(R.string.gboard_custom_ai_provider_summary),
+                provider.displayName,
+                enabled,
+                () -> openProviderPicker(host, owner, provider.id)));
+
+        if (provider.isCustom()) {
+            apiRows.add(new GboardPatchesSettingsContract.SelectorRow(
+                    text(R.string.gboard_custom_ai_base_url_title),
+                    text(R.string.gboard_custom_ai_base_url_summary),
+                    snap.customBaseUrl.isEmpty()
+                            ? text(R.string.gboard_custom_ai_not_set) : snap.customBaseUrl,
+                    enabled,
+                    () -> GboardPatchesSettingsContract.showTextInputDialog(
+                            host,
+                            text(R.string.gboard_custom_ai_base_url_title),
+                            "https://api.example.com/v1",
+                            snap.customBaseUrl,
+                            entered -> {
+                                GboardCustomAiWriterSettings.setCustomBaseUrl(owner, entered);
+                                lastConnectionStatus = "";
+                                GboardPatchesSettingsContract.refresh(host);
+                            })));
+        }
+
         String maskedKey = GboardCustomAiWriterSettings.maskApiKey(snap.apiKey);
+        String keyFallback = provider.requiresApiKey
+                ? text(R.string.gboard_custom_ai_not_set)
+                : text(R.string.gboard_custom_ai_optional);
         apiRows.add(new GboardPatchesSettingsContract.SelectorRow(
                 text(R.string.gboard_custom_ai_api_key_title),
                 text(R.string.gboard_custom_ai_api_key_summary),
-                maskedKey.isEmpty() ? text(R.string.gboard_custom_ai_not_set) : maskedKey,
+                maskedKey.isEmpty() ? keyFallback : maskedKey,
                 enabled,
-                () -> openApiKeyDialog(host, owner, snap.apiKey)));
+                () -> openApiKeyDialog(host, owner, provider, snap.apiKey)));
 
         apiRows.add(new GboardPatchesSettingsContract.SelectorRow(
                 text(R.string.gboard_custom_ai_model_title),
                 text(R.string.gboard_custom_ai_model_summary),
                 snap.model,
                 enabled,
-                () -> openModelPicker(host, owner, snap.model)));
+                () -> openModelPicker(host, owner, provider, snap.model)));
 
-        apiRows.add(new GboardPatchesSettingsContract.CommandRow(
-                text(R.string.gboard_custom_ai_fetch_models_title),
-                text(R.string.gboard_custom_ai_fetch_models_summary),
-                enabled,
-                () -> fetchModels(host, owner, snap.apiKey, snap.model)));
+        if (provider.supportsModelFetch) {
+            apiRows.add(new GboardPatchesSettingsContract.CommandRow(
+                    text(R.string.gboard_custom_ai_fetch_models_title),
+                    text(R.string.gboard_custom_ai_fetch_models_summary),
+                    enabled,
+                    () -> fetchModels(host, owner, snap)));
+        }
 
         String testSummary = lastConnectionStatus.isEmpty()
                 ? text(R.string.gboard_custom_ai_test_summary)
@@ -129,32 +164,46 @@ public final class GboardCustomAiWriterSettingsFeature
                 text(R.string.gboard_custom_ai_test_title),
                 testSummary,
                 enabled,
-                () -> testConnection(host, owner, snap.apiKey, snap.model)));
+                () -> testConnection(host, snap)));
         sections.add(new GboardPatchesSettingsContract.Section(
                 text(R.string.gboard_custom_ai_section_api), apiRows));
 
-        // 3. Writing tools (prompts) section
+        // 3. Writing tools section (inline drag-and-drop list + add/reset)
         List<GboardPatchesSettingsContract.Row> promptRows =
                 new ArrayList<GboardPatchesSettingsContract.Row>();
-        List<CustomAiPrompt> prompts = snap.prompts;
-        for (int index = 0; index < prompts.size(); index++) {
-            final int promptIndex = index;
-            final CustomAiPrompt prompt = prompts.get(index);
-            CustomAiIconCatalog.Entry iconEntry = CustomAiIconCatalog.resolve(prompt.iconKey);
-            String summary = describePrompt(prompt);
-            promptRows.add(new GboardPatchesSettingsContract.NavigationRow(
-                    prompt.name,
-                    summary,
-                    iconEntry.shortLabel,
-                    enabled,
-                    () -> openPromptEditor(host, owner, prompts, promptIndex)));
-        }
+        final List<CustomAiPrompt> prompts = snap.prompts;
+        promptRows.add(new GboardPatchesSettingsContract.CustomViewRow(featureHost ->
+                new CustomAiDraggableToolsView(
+                        featureHost.getContext(),
+                        prompts,
+                        enabled,
+                        text(R.string.gboard_custom_ai_tool_toolbar_menu),
+                        text(R.string.gboard_custom_ai_tool_collective_only),
+                        text(R.string.gboard_custom_ai_tool_hide_unchanged),
+                        new CustomAiDraggableToolsView.Listener() {
+                            @Override
+                            public void onToolClicked(int index) {
+                                List<CustomAiPrompt> latest =
+                                        GboardCustomAiWriterSettings.snapshot(owner).prompts;
+                                openPromptEditor(host, owner, latest, index);
+                            }
+
+                            @Override
+                            public void onToolsReordered(List<CustomAiPrompt> reordered) {
+                                GboardCustomAiWriterSettings.savePrompts(owner, reordered);
+                                markToolbarRestartPending(owner);
+                            }
+                        })));
         if (prompts.size() < GboardCustomAiWriterSettings.MAX_PROMPTS) {
             promptRows.add(new GboardPatchesSettingsContract.CommandRow(
                     text(R.string.gboard_custom_ai_add_tool_title),
                     text(R.string.gboard_custom_ai_add_tool_summary),
                     enabled,
-                    () -> openPromptEditor(host, owner, prompts, -1)));
+                    () -> {
+                        List<CustomAiPrompt> latest =
+                                GboardCustomAiWriterSettings.snapshot(owner).prompts;
+                        openPromptEditor(host, owner, latest, -1);
+                    }));
         }
         promptRows.add(new GboardPatchesSettingsContract.DangerRow(
                 text(R.string.gboard_custom_ai_reset_tools_title),
@@ -168,7 +217,10 @@ public final class GboardCustomAiWriterSettingsFeature
                 text(R.string.gboard_custom_ai_reset_tools_title),
                 text(R.string.gboard_custom_ai_reset_tools_confirm)));
         sections.add(new GboardPatchesSettingsContract.Section(
-                text(R.string.gboard_custom_ai_section_tools), promptRows));
+                text(R.string.gboard_custom_ai_section_tools),
+                text(R.string.gboard_custom_ai_tools_drag_hint),
+                GboardPatchesSettingsContract.SectionStyle.DEFAULT,
+                promptRows));
 
         // 4. Behavior section
         List<GboardPatchesSettingsContract.Row> behaviorRows =
@@ -216,32 +268,35 @@ public final class GboardCustomAiWriterSettingsFeature
                 snap.showUndoChip,
                 value -> GboardCustomAiWriterSettings.setShowUndoChip(owner, value)));
 
-        String thinkingLabel = GboardCustomAiWriterSettings.THINKING_AUTO.equals(snap.thinkingMode)
-                ? text(R.string.gboard_custom_ai_thinking_auto)
-                : text(R.string.gboard_custom_ai_thinking_off);
-        behaviorRows.add(new GboardPatchesSettingsContract.SelectorRow(
-                text(R.string.gboard_custom_ai_thinking_title),
-                text(R.string.gboard_custom_ai_thinking_summary),
-                thinkingLabel,
-                enabled,
-                () -> GboardPatchesSettingsContract.showChoiceDialog(
-                        host,
-                        text(R.string.gboard_custom_ai_thinking_title),
-                        new String[]{
-                                text(R.string.gboard_custom_ai_thinking_off),
-                                text(R.string.gboard_custom_ai_thinking_auto)
-                        },
-                        new String[]{
-                                GboardCustomAiWriterSettings.THINKING_OFF,
-                                GboardCustomAiWriterSettings.THINKING_AUTO
-                        },
-                        snap.thinkingMode,
-                        null,
-                        null,
-                        selected -> {
-                            GboardCustomAiWriterSettings.setThinkingMode(owner, selected);
-                            GboardPatchesSettingsContract.refresh(host);
-                        })));
+        if (provider.isGemini()) {
+            String thinkingLabel = GboardCustomAiWriterSettings.THINKING_AUTO.equals(
+                    snap.thinkingMode)
+                    ? text(R.string.gboard_custom_ai_thinking_auto)
+                    : text(R.string.gboard_custom_ai_thinking_off);
+            behaviorRows.add(new GboardPatchesSettingsContract.SelectorRow(
+                    text(R.string.gboard_custom_ai_thinking_title),
+                    text(R.string.gboard_custom_ai_thinking_summary),
+                    thinkingLabel,
+                    enabled,
+                    () -> GboardPatchesSettingsContract.showChoiceDialog(
+                            host,
+                            text(R.string.gboard_custom_ai_thinking_title),
+                            new String[]{
+                                    text(R.string.gboard_custom_ai_thinking_off),
+                                    text(R.string.gboard_custom_ai_thinking_auto)
+                            },
+                            new String[]{
+                                    GboardCustomAiWriterSettings.THINKING_OFF,
+                                    GboardCustomAiWriterSettings.THINKING_AUTO
+                            },
+                            snap.thinkingMode,
+                            null,
+                            null,
+                            selected -> {
+                                GboardCustomAiWriterSettings.setThinkingMode(owner, selected);
+                                GboardPatchesSettingsContract.refresh(host);
+                            })));
+        }
 
         sections.add(new GboardPatchesSettingsContract.Section(
                 text(R.string.gboard_custom_ai_section_behavior), behaviorRows));
@@ -257,17 +312,42 @@ public final class GboardCustomAiWriterSettingsFeature
                 GboardPatchesSettingsContract.PanelStyle.FLAT);
     }
 
+    private void openProviderPicker(GboardPatchesSettingsContract.FeatureHost host,
+            Context owner, String currentProviderId) {
+        List<AiProviderCatalog.ProviderSpec> providers = AiProviderCatalog.all();
+        String[] labels = new String[providers.size()];
+        String[] values = new String[providers.size()];
+        for (int i = 0; i < providers.size(); i++) {
+            labels[i] = providers.get(i).displayName;
+            values[i] = providers.get(i).id;
+        }
+        GboardPatchesSettingsContract.showChoiceDialog(
+                host,
+                text(R.string.gboard_custom_ai_provider_title),
+                labels,
+                values,
+                currentProviderId,
+                null,
+                null,
+                selected -> {
+                    GboardCustomAiWriterSettings.setProvider(owner, selected);
+                    lastConnectionStatus = "";
+                    GboardPatchesSettingsContract.refresh(host);
+                });
+    }
+
     private void openApiKeyDialog(GboardPatchesSettingsContract.FeatureHost host,
-            Context owner, String currentKey) {
+            Context owner, AiProviderCatalog.ProviderSpec provider, String currentKey) {
         if (!(owner instanceof Activity activity)) {
             return;
         }
         GboardPatchesSettingsContract.showManagedDialog(host, onDismiss ->
                 CustomAiPromptEditorDialog.showApiKeyDialog(
                         activity,
+                        provider,
                         currentKey,
                         value -> {
-                            GboardCustomAiWriterSettings.setApiKey(owner, value);
+                            GboardCustomAiWriterSettings.setApiKey(owner, provider.id, value);
                             lastConnectionStatus = "";
                             GboardPatchesSettingsContract.refresh(host);
                         },
@@ -275,58 +355,65 @@ public final class GboardCustomAiWriterSettingsFeature
     }
 
     private void openModelPicker(GboardPatchesSettingsContract.FeatureHost host,
-            Context owner, String currentModel) {
+            Context owner, AiProviderCatalog.ProviderSpec provider, String currentModel) {
+        if (!(owner instanceof Activity activity)) {
+            return;
+        }
         Set<String> choices = new LinkedHashSet<String>();
-        choices.addAll(GboardCustomAiWriterSettings.PRESET_MODELS);
-        choices.addAll(fetchedModels);
+        choices.addAll(provider.presetModels);
+        List<String> fetched = fetchedModelsByProvider.get(provider.id);
+        if (fetched != null) {
+            choices.addAll(fetched);
+        }
         if (currentModel != null && !currentModel.isEmpty()) {
             choices.add(currentModel);
         }
-        List<String> labelsList = new ArrayList<String>(choices);
-        List<String> valuesList = new ArrayList<String>(choices);
-        labelsList.add(text(R.string.gboard_custom_ai_model_custom));
-        valuesList.add(CUSTOM_MODEL_SENTINEL);
+        List<String> orderedChoices = new ArrayList<String>(choices);
 
-        String[] labels = labelsList.toArray(new String[0]);
-        String[] values = valuesList.toArray(new String[0]);
-
-        GboardPatchesSettingsContract.showChoiceDialog(
-                host,
-                text(R.string.gboard_custom_ai_model_title),
-                labels,
-                values,
-                currentModel,
-                CUSTOM_MODEL_SENTINEL,
-                () -> GboardPatchesSettingsContract.showTextInputDialog(
-                        host,
-                        text(R.string.gboard_custom_ai_model_custom),
-                        GboardCustomAiWriterSettings.DEFAULT_MODEL,
+        GboardPatchesSettingsContract.showManagedDialog(host, onDismiss ->
+                CustomAiPromptEditorDialog.showModelPickerDialog(
+                        activity,
+                        provider.displayName,
+                        orderedChoices,
                         currentModel,
-                        entered -> {
-                            if (entered != null && !entered.trim().isEmpty()) {
-                                GboardCustomAiWriterSettings.setModel(owner, entered);
-                                lastConnectionStatus = "";
-                                GboardPatchesSettingsContract.refresh(host);
-                            }
-                        }),
-                selected -> {
-                    GboardCustomAiWriterSettings.setModel(owner, selected);
-                    lastConnectionStatus = "";
-                    GboardPatchesSettingsContract.refresh(host);
-                });
+                        selected -> {
+                            GboardCustomAiWriterSettings.setModel(owner, provider.id, selected);
+                            lastConnectionStatus = "";
+                            GboardPatchesSettingsContract.refresh(host);
+                        },
+                        () -> GboardPatchesSettingsContract.showTextInputDialog(
+                                host,
+                                text(R.string.gboard_custom_ai_model_custom),
+                                provider.defaultModel,
+                                currentModel,
+                                entered -> {
+                                    if (entered != null && !entered.trim().isEmpty()) {
+                                        GboardCustomAiWriterSettings.setModel(
+                                                owner, provider.id, entered);
+                                        lastConnectionStatus = "";
+                                        GboardPatchesSettingsContract.refresh(host);
+                                    }
+                                }),
+                        onDismiss));
     }
 
     private void fetchModels(GboardPatchesSettingsContract.FeatureHost host, Context owner,
-            String apiKey, String currentModel) {
-        if (apiKey == null || apiKey.trim().isEmpty()) {
+            GboardCustomAiWriterSettings.Snapshot snap) {
+        if (snap.providerSpec.requiresApiKey && snap.apiKey.isEmpty()) {
             GboardPatchesSettingsContract.showMessage(
                     host, text(R.string.gboard_custom_ai_missing_key));
+            return;
+        }
+        if (snap.effectiveBaseUrl.isEmpty()) {
+            GboardPatchesSettingsContract.showMessage(
+                    host, text(R.string.gboard_custom_ai_missing_url));
             return;
         }
         GboardPatchesSettingsContract.showMessage(
                 host, text(R.string.gboard_custom_ai_fetching_models));
         SETTINGS_EXECUTOR.execute(() -> {
-            GeminiApiClient.ModelsResult result = new GeminiApiClient().fetchModels(apiKey, null);
+            GeminiApiClient.ModelsResult result = new GeminiApiClient().fetchModels(
+                    snap.providerSpec, snap.effectiveBaseUrl, snap.apiKey, null);
             MAIN.post(() -> {
                 if (!result.success) {
                     GboardPatchesSettingsContract.showMessage(host, result.errorMessage);
@@ -337,27 +424,33 @@ public final class GboardCustomAiWriterSettingsFeature
                             host, text(R.string.gboard_custom_ai_no_models));
                     return;
                 }
-                fetchedModels = result.models;
-                openModelPicker(host, owner, currentModel);
+                fetchedModelsByProvider.put(snap.providerId, result.models);
+                openModelPicker(host, owner, snap.providerSpec, snap.model);
             });
         });
     }
 
-    private void testConnection(GboardPatchesSettingsContract.FeatureHost host, Context owner,
-            String apiKey, String model) {
-        if (apiKey == null || apiKey.trim().isEmpty()) {
+    private void testConnection(GboardPatchesSettingsContract.FeatureHost host,
+            GboardCustomAiWriterSettings.Snapshot snap) {
+        if (snap.providerSpec.requiresApiKey && snap.apiKey.isEmpty()) {
             GboardPatchesSettingsContract.showMessage(
                     host, text(R.string.gboard_custom_ai_missing_key));
+            return;
+        }
+        if (snap.effectiveBaseUrl.isEmpty()) {
+            GboardPatchesSettingsContract.showMessage(
+                    host, text(R.string.gboard_custom_ai_missing_url));
             return;
         }
         lastConnectionStatus = text(R.string.gboard_custom_ai_testing);
         GboardPatchesSettingsContract.refresh(host);
         SETTINGS_EXECUTOR.execute(() -> {
-            GeminiApiClient.GenerationResult result =
-                    new GeminiApiClient().testConnection(apiKey, model);
+            GeminiApiClient.GenerationResult result = new GeminiApiClient().testConnection(
+                    snap.providerSpec, snap.effectiveBaseUrl, snap.apiKey, snap.model);
             MAIN.post(() -> {
                 if (result.success) {
-                    lastConnectionStatus = "Connected · " + result.latencyMs + " ms";
+                    lastConnectionStatus = "Connected (" + snap.providerSpec.displayName
+                            + ") · " + result.latencyMs + " ms";
                 } else {
                     lastConnectionStatus = result.errorMessage;
                 }
@@ -374,16 +467,12 @@ public final class GboardCustomAiWriterSettingsFeature
         }
         final boolean isNew = promptIndex < 0 || promptIndex >= currentPrompts.size();
         final CustomAiPrompt existing = isNew ? null : currentPrompts.get(promptIndex);
-        boolean canMoveUp = !isNew && promptIndex > 0;
-        boolean canMoveDown = !isNew && promptIndex + 1 < currentPrompts.size();
         boolean canDelete = !isNew && currentPrompts.size() > 1;
 
         GboardPatchesSettingsContract.showManagedDialog(host, onDismiss ->
                 CustomAiPromptEditorDialog.show(
                         activity,
                         existing,
-                        canMoveUp,
-                        canMoveDown,
                         canDelete,
                         new CustomAiPromptEditorDialog.Callbacks() {
                             @Override
@@ -418,19 +507,6 @@ public final class GboardCustomAiWriterSettingsFeature
                                 }
                                 GboardPatchesSettingsContract.refresh(host);
                             }
-
-                            @Override
-                            public void onMove(int delta) {
-                                int target = promptIndex + delta;
-                                if (isNew || target < 0 || target >= currentPrompts.size()) {
-                                    return;
-                                }
-                                List<CustomAiPrompt> updated =
-                                        new ArrayList<CustomAiPrompt>(currentPrompts);
-                                Collections.swap(updated, promptIndex, target);
-                                GboardCustomAiWriterSettings.savePrompts(owner, updated);
-                                GboardPatchesSettingsContract.refresh(host);
-                            }
                         },
                         onDismiss));
     }
@@ -454,17 +530,6 @@ public final class GboardCustomAiWriterSettingsFeature
                 GboardCustomAiWriterSettings.KEY_PROMPTS_JSON,
                 signature.toString(),
                 "");
-    }
-
-    private String describePrompt(CustomAiPrompt prompt) {
-        StringBuilder sb = new StringBuilder();
-        sb.append(prompt.availableInToolbarMenu
-                ? text(R.string.gboard_custom_ai_tool_toolbar_menu)
-                : text(R.string.gboard_custom_ai_tool_collective_only));
-        if (prompt.hideIfUnchanged) {
-            sb.append(" · ").append(text(R.string.gboard_custom_ai_tool_hide_unchanged));
-        }
-        return sb.toString();
     }
 
     private String text(int id) {

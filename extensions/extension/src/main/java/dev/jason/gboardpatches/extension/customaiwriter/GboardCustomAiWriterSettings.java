@@ -23,7 +23,11 @@ public final class GboardCustomAiWriterSettings {
     public static final String SECRETS_PREF_FILE = "gboard_patches_custom_ai_writer_secrets";
 
     public static final String KEY_ENABLED = "pref_custom_ai_writer_enabled";
+    public static final String KEY_PROVIDER = "pref_custom_ai_writer_provider";
+    public static final String KEY_CUSTOM_BASE_URL = "pref_custom_ai_writer_custom_base_url";
+    /** Legacy v1 Gemini model key kept for seamless backward-compatible reads. */
     public static final String KEY_MODEL = "pref_custom_ai_writer_model";
+    public static final String KEY_MODEL_PREFIX = "pref_custom_ai_writer_model_";
     public static final String KEY_SHOW_COLLECTIVE_BUTTON =
             "pref_custom_ai_writer_show_collective_button";
     public static final String KEY_NO_CHANGE_FEEDBACK =
@@ -31,13 +35,13 @@ public final class GboardCustomAiWriterSettings {
     public static final String KEY_SHOW_UNDO_CHIP = "pref_custom_ai_writer_show_undo_chip";
     public static final String KEY_THINKING_MODE = "pref_custom_ai_writer_thinking_mode";
     public static final String KEY_PROMPTS_JSON = "pref_custom_ai_writer_prompts_json";
+    /** Legacy v1 Gemini API key kept for seamless backward-compatible reads. */
     public static final String KEY_API_KEY = "pref_custom_ai_writer_gemini_api_key";
+    public static final String KEY_API_KEY_PREFIX = "pref_custom_ai_writer_api_key_";
 
     public static final String DEFAULT_MODEL = "gemini-2.5-flash-lite";
-    public static final List<String> PRESET_MODELS = Collections.unmodifiableList(Arrays.asList(
-            "gemini-2.5-flash-lite",
-            "gemini-2.5-flash",
-            "gemini-2.5-pro"));
+    public static final List<String> PRESET_MODELS = AiProviderCatalog.resolve(
+            AiProviderCatalog.PROVIDER_GEMINI).presetModels;
 
     public static final String FEEDBACK_SUBTLE_PILL = "subtle_pill";
     public static final String FEEDBACK_SILENT = "silent";
@@ -49,6 +53,10 @@ public final class GboardCustomAiWriterSettings {
 
     public static final class Snapshot {
         public final boolean enabled;
+        public final String providerId;
+        public final AiProviderCatalog.ProviderSpec providerSpec;
+        public final String customBaseUrl;
+        public final String effectiveBaseUrl;
         public final String apiKey;
         public final String model;
         public final boolean showCollectiveButton;
@@ -59,6 +67,8 @@ public final class GboardCustomAiWriterSettings {
 
         Snapshot(
                 boolean enabled,
+                String providerId,
+                String customBaseUrl,
                 String apiKey,
                 String model,
                 boolean showCollectiveButton,
@@ -67,8 +77,14 @@ public final class GboardCustomAiWriterSettings {
                 String thinkingMode,
                 List<CustomAiPrompt> prompts) {
             this.enabled = enabled;
+            this.providerSpec = AiProviderCatalog.resolve(providerId);
+            this.providerId = this.providerSpec.id;
+            this.customBaseUrl = AiProviderCatalog.normalizeBaseUrl(customBaseUrl);
+            this.effectiveBaseUrl = this.providerSpec.isCustom()
+                    ? this.customBaseUrl
+                    : this.providerSpec.defaultBaseUrl;
             this.apiKey = apiKey == null ? "" : apiKey.trim();
-            this.model = normalizeModel(model);
+            this.model = normalizeModel(model, this.providerSpec.defaultModel);
             this.showCollectiveButton = showCollectiveButton;
             this.noChangeFeedbackMode = normalizeFeedbackMode(noChangeFeedbackMode);
             this.showUndoChip = showUndoChip;
@@ -141,9 +157,15 @@ public final class GboardCustomAiWriterSettings {
     public static Snapshot snapshot(Context context) {
         boolean enabled = GboardPatchesSettings.readRuntimeSetting(
                 context, PREF_FILE, prefs -> prefs.getBoolean(KEY_ENABLED, true), true);
-        String model = GboardPatchesSettings.readRuntimeSetting(
-                context, PREF_FILE, prefs -> prefs.getString(KEY_MODEL, DEFAULT_MODEL),
-                DEFAULT_MODEL);
+        String rawProvider = GboardPatchesSettings.readRuntimeSetting(
+                context, PREF_FILE,
+                prefs -> prefs.getString(KEY_PROVIDER, AiProviderCatalog.PROVIDER_GEMINI),
+                AiProviderCatalog.PROVIDER_GEMINI);
+        AiProviderCatalog.ProviderSpec spec = AiProviderCatalog.resolve(rawProvider);
+        String customBaseUrl = GboardPatchesSettings.readRuntimeSetting(
+                context, PREF_FILE, prefs -> prefs.getString(KEY_CUSTOM_BASE_URL, ""), "");
+        String model = readModelForProvider(context, spec);
+        String apiKey = readApiKeyForProvider(context, spec.id);
         boolean collective = GboardPatchesSettings.readRuntimeSetting(
                 context, PREF_FILE, prefs -> prefs.getBoolean(KEY_SHOW_COLLECTIVE_BUTTON, true),
                 true);
@@ -158,10 +180,39 @@ public final class GboardCustomAiWriterSettings {
                 THINKING_OFF);
         String promptsJson = GboardPatchesSettings.readRuntimeSetting(
                 context, PREF_FILE, prefs -> prefs.getString(KEY_PROMPTS_JSON, null), null);
-        String apiKey = GboardPatchesSettings.readRuntimeSetting(
-                context, SECRETS_PREF_FILE, prefs -> prefs.getString(KEY_API_KEY, ""), "");
         List<CustomAiPrompt> prompts = parsePromptsOrDefault(promptsJson);
-        return new Snapshot(enabled, apiKey, model, collective, feedback, undo, thinking, prompts);
+        return new Snapshot(
+                enabled, spec.id, customBaseUrl, apiKey, model,
+                collective, feedback, undo, thinking, prompts);
+    }
+
+    public static String apiKeyPrefKey(String providerId) {
+        String normalized = AiProviderCatalog.normalizeProviderId(providerId);
+        return AiProviderCatalog.PROVIDER_GEMINI.equals(normalized)
+                ? KEY_API_KEY
+                : KEY_API_KEY_PREFIX + normalized;
+    }
+
+    public static String modelPrefKey(String providerId) {
+        String normalized = AiProviderCatalog.normalizeProviderId(providerId);
+        return AiProviderCatalog.PROVIDER_GEMINI.equals(normalized)
+                ? KEY_MODEL
+                : KEY_MODEL_PREFIX + normalized;
+    }
+
+    private static String readApiKeyForProvider(Context context, String providerId) {
+        final String keyName = apiKeyPrefKey(providerId);
+        return GboardPatchesSettings.readRuntimeSetting(
+                context, SECRETS_PREF_FILE, prefs -> prefs.getString(keyName, ""), "");
+    }
+
+    private static String readModelForProvider(Context context,
+            AiProviderCatalog.ProviderSpec spec) {
+        final String keyName = modelPrefKey(spec.id);
+        return GboardPatchesSettings.readRuntimeSetting(
+                context, PREF_FILE,
+                prefs -> prefs.getString(keyName, spec.defaultModel),
+                spec.defaultModel);
     }
 
     public static boolean isEnabled(Context context) {
@@ -237,23 +288,31 @@ public final class GboardCustomAiWriterSettings {
     }
 
     public static String normalizeModel(String raw) {
+        return normalizeModel(raw, DEFAULT_MODEL);
+    }
+
+    public static String normalizeModel(String raw, String fallback) {
         String trimmed = raw == null ? "" : raw.trim();
         if (trimmed.startsWith("models/")) {
             trimmed = trimmed.substring("models/".length());
         }
         if (trimmed.isEmpty()) {
-            return DEFAULT_MODEL;
+            return fallback == null || fallback.isEmpty() ? DEFAULT_MODEL : fallback;
         }
-        // Keep only safe URL path segment characters for model IDs.
+        // Keep safe model ID characters including provider slashes & :free tags (NVIDIA/OpenRouter).
         StringBuilder safe = new StringBuilder();
-        for (int i = 0; i < trimmed.length() && safe.length() < 96; i++) {
+        for (int i = 0; i < trimmed.length() && safe.length() < 128; i++) {
             char ch = trimmed.charAt(i);
             if ((ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
-                    || (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.') {
+                    || (ch >= '0' && ch <= '9')
+                    || ch == '-' || ch == '_' || ch == '.' || ch == '/' || ch == ':') {
                 safe.append(ch);
             }
         }
-        return safe.length() == 0 ? DEFAULT_MODEL : safe.toString();
+        if (safe.length() == 0) {
+            return fallback == null || fallback.isEmpty() ? DEFAULT_MODEL : fallback;
+        }
+        return safe.toString();
     }
 
     public static String normalizeFeedbackMode(String mode) {
@@ -282,20 +341,49 @@ public final class GboardCustomAiWriterSettings {
     }
 
     @SuppressLint("ApplySharedPref")
+    public static boolean setProvider(Context context, String providerId) {
+        SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context, PREF_FILE);
+        return prefs != null && prefs.edit()
+                .putString(KEY_PROVIDER, AiProviderCatalog.normalizeProviderId(providerId))
+                .commit();
+    }
+
+    @SuppressLint("ApplySharedPref")
+    public static boolean setCustomBaseUrl(Context context, String baseUrl) {
+        SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context, PREF_FILE);
+        return prefs != null && prefs.edit()
+                .putString(KEY_CUSTOM_BASE_URL, AiProviderCatalog.normalizeBaseUrl(baseUrl))
+                .commit();
+    }
+
+    @SuppressLint("ApplySharedPref")
     public static boolean setApiKey(Context context, String apiKey) {
+        return setApiKey(context, AiProviderCatalog.PROVIDER_GEMINI, apiKey);
+    }
+
+    @SuppressLint("ApplySharedPref")
+    public static boolean setApiKey(Context context, String providerId, String apiKey) {
         SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(
                 context, SECRETS_PREF_FILE);
         if (prefs == null) {
             return false;
         }
         String trimmed = apiKey == null ? "" : apiKey.trim();
-        return prefs.edit().putString(KEY_API_KEY, trimmed).commit();
+        return prefs.edit().putString(apiKeyPrefKey(providerId), trimmed).commit();
     }
 
     @SuppressLint("ApplySharedPref")
     public static boolean setModel(Context context, String model) {
+        return setModel(context, AiProviderCatalog.PROVIDER_GEMINI, model);
+    }
+
+    @SuppressLint("ApplySharedPref")
+    public static boolean setModel(Context context, String providerId, String model) {
         SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context, PREF_FILE);
-        return prefs != null && prefs.edit().putString(KEY_MODEL, normalizeModel(model)).commit();
+        AiProviderCatalog.ProviderSpec spec = AiProviderCatalog.resolve(providerId);
+        return prefs != null && prefs.edit()
+                .putString(modelPrefKey(spec.id), normalizeModel(model, spec.defaultModel))
+                .commit();
     }
 
     @SuppressLint("ApplySharedPref")
