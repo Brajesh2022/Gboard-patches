@@ -303,6 +303,42 @@ public final class KeyboardNotesTest {
         assertFalse(field.hasTextSelection());
     }
 
+    @Test
+    public void hostTypingListenerFiresOnceOnUserTypingAndIgnoresPassiveCalls() {
+        FakeInputConnection hostIc = new FakeInputConnection("Hello", "");
+        InputConnection wrapped = NotesInputConnectionRouter.wrap(hostIc);
+
+        final int[] fired = {0};
+        NotesInputConnectionRouter.setOnHostTypingListener(() -> fired[0]++);
+        try {
+            // Passive calls must NOT dismiss Undo pill prematurely.
+            wrapped.finishComposingText();
+            wrapped.commitText("", 1);
+            assertEquals(0, fired[0]);
+
+            // Typing a character immediately fires one-shot listener once.
+            wrapped.commitText("a", 1);
+            assertEquals(1, fired[0]);
+            wrapped.commitText("b", 1);
+            assertEquals(1, fired[0]);
+
+            // Backspace also dismisses immediately.
+            NotesInputConnectionRouter.setOnHostTypingListener(() -> fired[0]++);
+            wrapped.deleteSurroundingText(1, 0);
+            assertEquals(2, fired[0]);
+
+            // While an in-IME field is active, host typing listener must NOT fire.
+            InImeEditText inIme = new InImeEditText(RuntimeEnvironment.getApplication(), 0xFF1A73E8);
+            NotesInputConnectionRouter.attachEditorField(inIme, null, null);
+            NotesInputConnectionRouter.setOnHostTypingListener(() -> fired[0]++);
+            wrapped.commitText("x", 1);
+            assertEquals(2, fired[0]);
+        } finally {
+            NotesInputConnectionRouter.clearEditorField();
+            NotesInputConnectionRouter.setOnHostTypingListener(null);
+        }
+    }
+
     private static List<String> ids(List<KeyboardNote> notes) {
         String[] result = new String[notes.size()];
         for (int i = 0; i < notes.size(); i++) {

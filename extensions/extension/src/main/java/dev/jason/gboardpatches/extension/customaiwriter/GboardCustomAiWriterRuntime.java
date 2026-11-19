@@ -12,6 +12,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
 
 import dev.jason.gboardpatches.extension.keyboardnotes.GboardKeyboardNotesRuntime;
+import dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter;
 
 /** Lifecycle and single-flight execution coordinator for Custom AI Writing Tools. */
 public final class GboardCustomAiWriterRuntime {
@@ -202,15 +203,10 @@ public final class GboardCustomAiWriterRuntime {
                             GboardCustomAiWriterSettings.Snapshot latest =
                                     GboardCustomAiWriterSettings.snapshot(context);
                             if (latest.showUndoChip) {
-                                showTransientStatus(
+                                showUndoPill(
                                         host,
                                         replacedSelection ? "Replaced" : "Inserted",
-                                        "Undo",
-                                        () -> {
-                                            BRIDGE.undo(undo);
-                                            dismissOverlay(host);
-                                        },
-                                        UNDO_DISMISS_MS);
+                                        undo);
                             }
                         }
 
@@ -366,10 +362,7 @@ public final class GboardCustomAiWriterRuntime {
                                 return;
                             }
                             if (settings.showUndoChip) {
-                                showTransientStatus(host, "Replaced", "Undo", () -> {
-                                    BRIDGE.undo(undo);
-                                    dismissOverlay(host);
-                                }, UNDO_DISMISS_MS);
+                                showUndoPill(host, "Replaced", undo);
                             } else {
                                 dismissOverlay(host);
                             }
@@ -393,6 +386,22 @@ public final class GboardCustomAiWriterRuntime {
         }
     }
 
+    private static void showUndoPill(FrameLayout host, String message,
+            CustomAiEditorBridge.UndoRecord undo) {
+        showTransientStatus(host, message, "Undo", () -> {
+            NotesInputConnectionRouter.setOnHostTypingListener(null);
+            BRIDGE.undo(undo);
+            dismissOverlay(host);
+        }, UNDO_DISMISS_MS);
+        NotesInputConnectionRouter.setOnHostTypingListener(() -> {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                dismissOverlay(host);
+            } else {
+                MAIN.post(() -> dismissOverlay(host));
+            }
+        });
+    }
+
     private static void showTransientStatus(FrameLayout host, String message, String actionLabel,
             Runnable onAction, long durationMs) {
         cancelAutoDismiss();
@@ -405,6 +414,7 @@ public final class GboardCustomAiWriterRuntime {
         cancelAutoDismiss();
         pendingAutoDismiss = () -> {
             try {
+                NotesInputConnectionRouter.setOnHostTypingListener(null);
                 CustomAiOverlayView.dismiss(host);
             } catch (Throwable ignored) {
                 // Best-effort cleanup.
@@ -419,6 +429,7 @@ public final class GboardCustomAiWriterRuntime {
     }
 
     private static void cancelAutoDismiss() {
+        NotesInputConnectionRouter.setOnHostTypingListener(null);
         if (pendingAutoDismiss != null) {
             MAIN.removeCallbacks(pendingAutoDismiss);
             pendingAutoDismiss = null;

@@ -195,7 +195,7 @@ final class CustomAiVocabularySheet {
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(dp(10), dp(8), dp(8), dp(10));
+            content.setPadding(dp(10), dp(8), dp(8), dp(8));
 
             // Compact Material 3 search bar row: [Search Pill (icon + input + clear + go)] [Close]
             LinearLayout topRow = new LinearLayout(context);
@@ -251,7 +251,7 @@ final class CustomAiVocabularySheet {
                 searchInput.setText("");
                 searchInput.setSelection(0);
                 activateSearchField();
-                renderHintState();
+                hideResultsArea();
             });
             LinearLayout.LayoutParams clearLp = new LinearLayout.LayoutParams(dp(28), dp(28));
             clearLp.setMarginEnd(dp(2));
@@ -283,7 +283,7 @@ final class CustomAiVocabularySheet {
                 if (activeSearch != null) {
                     cancelActiveSearch();
                     setLoadingIndicator(false);
-                    renderHintState();
+                    hideResultsArea();
                 } else {
                     triggerSearch();
                 }
@@ -372,6 +372,9 @@ final class CustomAiVocabularySheet {
             popup.setTouchable(true);
             popup.setOutsideTouchable(false);
             popup.setClippingEnabled(false);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                popup.setIsLaidOutInScreen(true);
+            }
 
             int[] hostLoc = new int[2];
             host.getLocationOnScreen(hostLoc);
@@ -398,7 +401,7 @@ final class CustomAiVocabularySheet {
             if (hadInitialSelection) {
                 triggerSearch();
             } else {
-                renderHintState();
+                hideResultsArea();
             }
             return true;
         } catch (Throwable ignored) {
@@ -433,7 +436,7 @@ final class CustomAiVocabularySheet {
         String query = searchInput.getText() == null
                 ? "" : searchInput.getText().toString().trim();
         if (query.isEmpty()) {
-            renderHintState();
+            hideResultsArea();
             return;
         }
 
@@ -497,27 +500,21 @@ final class CustomAiVocabularySheet {
         renderResults(result.items);
     }
 
-    @SuppressLint("SetTextI18n")
-    private void renderHintState() {
-        if (resultsList == null) {
-            return;
+    private void hideResultsArea() {
+        if (resultsList != null) {
+            resultsList.removeAllViews();
         }
-        resultsList.removeAllViews();
-        TextView hint = new TextView(context);
-        hint.setText("Type a word, Hinglish term, or describe what you mean");
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
-        hint.setTextColor(palette.secondaryText);
-        hint.setPadding(dp(8), dp(2), dp(8), dp(2));
-        resultsList.addView(hint, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        clampResultsHeight();
+        if (resultsScroll != null) {
+            resultsScroll.setVisibility(View.GONE);
+        }
     }
 
     @SuppressLint("SetTextI18n")
     private void renderLoadingState() {
-        if (resultsList == null) {
+        if (resultsList == null || resultsScroll == null) {
             return;
         }
+        resultsScroll.setVisibility(View.VISIBLE);
         resultsList.removeAllViews();
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -544,9 +541,10 @@ final class CustomAiVocabularySheet {
 
     @SuppressLint("SetTextI18n")
     private void renderStatusMessage(String message, boolean showRetry) {
-        if (resultsList == null) {
+        if (resultsList == null || resultsScroll == null) {
             return;
         }
+        resultsScroll.setVisibility(View.VISIBLE);
         resultsList.removeAllViews();
         LinearLayout row = new LinearLayout(context);
         row.setOrientation(LinearLayout.HORIZONTAL);
@@ -584,9 +582,10 @@ final class CustomAiVocabularySheet {
     }
 
     private void renderResults(List<GeminiApiClient.VocabularyItem> items) {
-        if (resultsList == null) {
+        if (resultsList == null || resultsScroll == null) {
             return;
         }
+        resultsScroll.setVisibility(View.VISIBLE);
         resultsList.removeAllViews();
         for (int index = 0; index < items.size(); index++) {
             final GeminiApiClient.VocabularyItem item = items.get(index);

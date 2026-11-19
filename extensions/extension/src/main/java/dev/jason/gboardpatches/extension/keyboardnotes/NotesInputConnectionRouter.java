@@ -30,6 +30,7 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     private static EditorInfo activeEditorInfo;
     private static Runnable onNextFieldAction;
     private static SelectionSyncCallback selectionSyncCallback;
+    private static Runnable hostTypingListener;
     private static int lastSyncedSelStart = -1;
     private static int lastSyncedSelEnd = -1;
 
@@ -128,6 +129,12 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         return info;
     }
 
+    public static void setOnHostTypingListener(Runnable listener) {
+        synchronized (LOCK) {
+            hostTypingListener = listener;
+        }
+    }
+
     public static void clearEditorField() {
         InputConnection previousFieldIc;
         synchronized (LOCK) {
@@ -187,6 +194,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     @Override
     public boolean commitText(CharSequence text, int newCursorPosition) {
         boolean result = super.commitText(text, newCursorPosition);
+        if (text != null && text.length() > 0) {
+            notifyHostTypingIfNeeded();
+        }
         syncActiveFieldIfNeeded();
         return result;
     }
@@ -194,6 +204,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     @Override
     public boolean setComposingText(CharSequence text, int newCursorPosition) {
         boolean result = super.setComposingText(text, newCursorPosition);
+        if (text != null && text.length() > 0) {
+            notifyHostTypingIfNeeded();
+        }
         syncActiveFieldIfNeeded();
         return result;
     }
@@ -208,6 +221,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     @Override
     public boolean deleteSurroundingText(int beforeLength, int afterLength) {
         boolean result = super.deleteSurroundingText(beforeLength, afterLength);
+        if (beforeLength > 0 || afterLength > 0) {
+            notifyHostTypingIfNeeded();
+        }
         syncActiveFieldIfNeeded();
         return result;
     }
@@ -215,6 +231,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     @Override
     public boolean deleteSurroundingTextInCodePoints(int beforeLength, int afterLength) {
         boolean result = super.deleteSurroundingTextInCodePoints(beforeLength, afterLength);
+        if (beforeLength > 0 || afterLength > 0) {
+            notifyHostTypingIfNeeded();
+        }
         syncActiveFieldIfNeeded();
         return result;
     }
@@ -254,6 +273,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
             nextField = onNextFieldAction;
         }
         if (field == null) {
+            if (isTypingKeyDown(event)) {
+                notifyHostTypingIfNeeded();
+            }
             return super.sendKeyEvent(event);
         }
         if (event == null) {
@@ -361,5 +383,37 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         if (field != null) {
             notifyFieldCursorMoved(field, field.getSelectionStart(), field.getSelectionEnd());
         }
+    }
+
+    private static void notifyHostTypingIfNeeded() {
+        Runnable listener;
+        synchronized (LOCK) {
+            if (activeField != null || hostTypingListener == null) {
+                return;
+            }
+            listener = hostTypingListener;
+            hostTypingListener = null;
+        }
+        try {
+            listener.run();
+        } catch (Throwable ignored) {
+            // Never propagate listener failures into Gboard's InputConnection.
+        }
+    }
+
+    private static boolean isTypingKeyDown(KeyEvent event) {
+        if (event == null || event.getAction() != KeyEvent.ACTION_DOWN) {
+            return false;
+        }
+        int code = event.getKeyCode();
+        if (code == KeyEvent.KEYCODE_DEL
+                || code == KeyEvent.KEYCODE_FORWARD_DEL
+                || code == KeyEvent.KEYCODE_ENTER
+                || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+                || code == KeyEvent.KEYCODE_SPACE) {
+            return true;
+        }
+        int unicode = event.getUnicodeChar();
+        return unicode != 0 && !Character.isISOControl(unicode);
     }
 }
