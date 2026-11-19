@@ -20,7 +20,6 @@ import android.text.InputType;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
@@ -34,8 +33,9 @@ import android.widget.TextView;
 
 /**
  * Pure in-IME floating Material 3 Note Editor sheet anchored flush above Gboard's toolbar.
- * Never launches an Activity, never pauses the host app (e.g. WhatsApp), and never closes
- * or flickers the keyboard.
+ * The PopupWindow spans strictly from screen top (y=0) down to Gboard's toolbar top with
+ * outsideTouchable=false: tapping the dimmed region above closes straight back to WhatsApp,
+ * while Gboard's toolbar & keyboard below remain 100% untouched with zero Activity launch.
  */
 final class GboardInImeNoteSheet {
     private static final String INLINE_TOAST_TAG = "gboard-in-ime-note-toast";
@@ -65,8 +65,7 @@ final class GboardInImeNoteSheet {
     private InImeEditText bodyInput;
     private NotesScrollContainer editorScroll;
     private Runnable dismissToastRunnable;
-    private int currentPopupY;
-    private int currentPopupHeight;
+    private int maxEditorHeightPx;
 
     private GboardInImeNoteSheet(
             Context context,
@@ -109,10 +108,10 @@ final class GboardInImeNoteSheet {
         teardownWindow();
     }
 
-    @SuppressLint({"SetTextI18n", "ClickableViewAccessibility"})
+    @SuppressLint("SetTextI18n")
     private boolean open(KeyboardNote existing) {
         try {
-            // Finish any composing word in the host app before redirecting input to our note.
+            // Ensure current host InputConnection is wrapped and finish any active composing word.
             try {
                 var hostIc = NotesInputConnectionRouter.unwrapHost(ime.getCurrentInputConnection());
                 if (hostIc != null) {
@@ -121,6 +120,24 @@ final class GboardInImeNoteSheet {
             } catch (Throwable ignored) {
                 // Best effort.
             }
+
+            int width = Math.max(dp(260), host.getWidth());
+            int gboardTop = findVisibleGboardTop(host);
+            int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
+            int popupHeight = Math.max(dp(200), gboardTop);
+            int topSafeInset = dp(40);
+            int availableForBody = Math.max(dp(110), popupHeight - topSafeInset - dp(72));
+            maxEditorHeightPx = Math.min(
+                    availableForBody,
+                    Math.max(dp(150), Math.round(screenHeight * 0.36f)));
+
+            // Backdrop occupies ONLY the region above Gboard's toolbar.
+            // Tapping anywhere in the dimmed space above the sheet closes straight to keyboard.
+            FrameLayout backdrop = new FrameLayout(context);
+            backdrop.setBackgroundColor(NotesPalette.withAlpha(Color.BLACK, palette.dark ? 0x52 : 0x38));
+            backdrop.setPadding(0, topSafeInset, 0, 0);
+            backdrop.setClickable(true);
+            backdrop.setOnClickListener(v -> saveAndCloseToKeyboard());
 
             sheetContainer = new FrameLayout(context);
             sheetContainer.setBackground(topRoundedStroke(
@@ -250,52 +267,43 @@ final class GboardInImeNoteSheet {
                 @Override
                 public void afterTextChanged(Editable s) {
                     mainHandler.post(() -> {
-                        updateSheetBounds();
+                        clampEditorHeight();
                         ensureBodyCursorVisible();
                     });
                 }
             });
+            bodyInput.addOnLayoutChangeListener(
+                    (v, l, t, r, b, ol, ot, or, ob) -> mainHandler.post(this::clampEditorHeight));
 
             editorScroll.setContentView(bodyInput);
             content.addView(editorScroll, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             sheetContainer.addView(content, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            int width = Math.max(dp(260), host.getWidth());
-            int[] bounds = computePopupBounds(width);
-            currentPopupY = bounds[0];
-            currentPopupHeight = bounds[1];
+            FrameLayout.LayoutParams sheetLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            sheetLp.gravity = Gravity.BOTTOM;
+            backdrop.addView(sheetContainer, sheetLp);
 
-            popup = new PopupWindow(sheetContainer, width, currentPopupHeight, false);
+            popup = new PopupWindow(backdrop, width, popupHeight, false);
             popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             popup.setTouchable(true);
-            popup.setOutsideTouchable(true);
+            // Critical: never enable outsideTouchable — keyboard taps below the popup would
+            // otherwise deliver ACTION_OUTSIDE with zeroed coordinates.
+            popup.setOutsideTouchable(false);
             popup.setClippingEnabled(false);
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 popup.setIsLaidOutInScreen(true);
             }
-            popup.setTouchInterceptor((view, event) -> {
-                if (event.getActionMasked() == MotionEvent.ACTION_OUTSIDE) {
-                    int[] sheetLoc = new int[2];
-                    sheetContainer.getLocationOnScreen(sheetLoc);
-                    // Only dismiss when tapping the space ABOVE the note sheet;
-                    // touches below belong to Gboard's keyboard keys.
-                    if (event.getRawY() < sheetLoc[1]) {
-                        saveAndCloseToKeyboard();
-                    }
-                    return false;
-                }
-                return false;
-            });
 
             int[] hostLoc = new int[2];
             host.getLocationOnScreen(hostLoc);
-            popup.showAtLocation(host, Gravity.TOP | Gravity.START, hostLoc[0], currentPopupY);
+            popup.showAtLocation(host, Gravity.TOP | Gravity.START, hostLoc[0], 0);
 
             sheetContainer.setAlpha(0f);
-            sheetContainer.setTranslationY(dp(12));
+            sheetContainer.setTranslationY(dp(14));
             sheetContainer.animate()
                     .alpha(1f)
                     .translationY(0f)
@@ -304,15 +312,27 @@ final class GboardInImeNoteSheet {
                     .start();
 
             activateField(bodyInput);
-            mainHandler.post(() -> {
-                updateSheetBounds();
-                editorScroll.syncScrollbar();
-            });
+            mainHandler.post(this::clampEditorHeight);
             return true;
         } catch (Throwable ignored) {
             teardownWindow();
             return false;
         }
+    }
+
+    private void clampEditorHeight() {
+        if (finished || editorScroll == null || bodyInput == null) {
+            return;
+        }
+        int targetHeight = bodyInput.getHeight() > maxEditorHeightPx
+                ? maxEditorHeightPx
+                : ViewGroup.LayoutParams.WRAP_CONTENT;
+        ViewGroup.LayoutParams lp = editorScroll.getLayoutParams();
+        if (lp != null && lp.height != targetHeight) {
+            lp.height = targetHeight;
+            editorScroll.setLayoutParams(lp);
+        }
+        editorScroll.syncScrollbar();
     }
 
     private void activateField(InImeEditText field) {
@@ -334,49 +354,6 @@ final class GboardInImeNoteSheet {
                         // Ignore decoder sync errors.
                     }
                 });
-    }
-
-    private void updateSheetBounds() {
-        if (finished || popup == null || !popup.isShowing() || !host.isAttachedToWindow()) {
-            return;
-        }
-        int width = Math.max(dp(260), host.getWidth());
-        int[] bounds = computePopupBounds(width);
-        int nextY = bounds[0];
-        int nextHeight = bounds[1];
-        if (nextY != currentPopupY || nextHeight != currentPopupHeight) {
-            currentPopupY = nextY;
-            currentPopupHeight = nextHeight;
-            int[] hostLoc = new int[2];
-            host.getLocationOnScreen(hostLoc);
-            popup.update(hostLoc[0], currentPopupY, width, currentPopupHeight);
-        }
-        editorScroll.syncScrollbar();
-    }
-
-    private int[] computePopupBounds(int width) {
-        int gboardTop = findVisibleGboardTop(host);
-        int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
-        int topSafe = dp(40);
-        int availableAbove = Math.max(dp(150), gboardTop - topSafe);
-        int maxSheetHeight = Math.min(
-                availableAbove,
-                Math.max(dp(190), Math.round(screenHeight * 0.40f)));
-        int minSheetHeight = Math.min(maxSheetHeight, dp(168));
-
-        int desiredBodyHeight = dp(104);
-        if (bodyInput != null) {
-            int bodyWidth = Math.max(dp(160), width - dp(16));
-            bodyInput.measure(
-                    View.MeasureSpec.makeMeasureSpec(bodyWidth, View.MeasureSpec.EXACTLY),
-                    View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
-            desiredBodyHeight = Math.max(dp(104), bodyInput.getMeasuredHeight());
-        }
-        int chromeHeight = dp(68);
-        int desiredHeight = Math.max(minSheetHeight, Math.min(maxSheetHeight,
-                desiredBodyHeight + chromeHeight));
-        int y = Math.max(topSafe, gboardTop - desiredHeight);
-        return new int[]{y, desiredHeight};
     }
 
     private int findVisibleGboardTop(FrameLayout host) {
