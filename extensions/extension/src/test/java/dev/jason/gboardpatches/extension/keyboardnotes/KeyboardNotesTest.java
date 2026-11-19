@@ -225,6 +225,49 @@ public final class KeyboardNotesTest {
         assertEquals(Arrays.asList("b", "c", "a"), ids(deleted.previousNotes));
     }
 
+    @Test
+    public void richKeyboardSwitchTargetsTermuxAndRestrictedFieldsOnly() {
+        EditorInfo whatsapp = new EditorInfo();
+        whatsapp.inputType = InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
+        assertFalse(GboardInImeNoteSheet.needsRichKeyboardSwitch(whatsapp));
+
+        EditorInfo termuxRaw = new EditorInfo();
+        termuxRaw.inputType = InputType.TYPE_NULL;
+        assertTrue(GboardInImeNoteSheet.needsRichKeyboardSwitch(termuxRaw));
+
+        EditorInfo noSuggestions = new EditorInfo();
+        noSuggestions.inputType = InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS;
+        assertTrue(GboardInImeNoteSheet.needsRichKeyboardSwitch(noSuggestions));
+
+        EditorInfo noMic = new EditorInfo();
+        noMic.inputType = InputType.TYPE_CLASS_TEXT;
+        noMic.privateImeOptions = "nm";
+        assertTrue(GboardInImeNoteSheet.needsRichKeyboardSwitch(noMic));
+
+        EditorInfo numberField = new EditorInfo();
+        numberField.inputType = InputType.TYPE_CLASS_NUMBER;
+        assertTrue(GboardInImeNoteSheet.needsRichKeyboardSwitch(numberField));
+
+        // Synthetic restart guard prevents start()/end() from clearing active in-IME routing.
+        InImeEditText field = new InImeEditText(RuntimeEnvironment.getApplication(), 0xFF1A73E8);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        EditorInfo noteInfo = NotesInputConnectionRouter.attachEditorField(field, null, null);
+        assertNotNull(noteInfo);
+        assertNull(noteInfo.privateImeOptions);
+        try {
+            GboardKeyboardNotesRuntime.runWithSyntheticRestartGuard(() -> {
+                GboardKeyboardNotesRuntime.end();
+                GboardKeyboardNotesRuntime.start(null);
+            });
+            assertTrue(NotesInputConnectionRouter.isOverrideActive());
+        } finally {
+            NotesInputConnectionRouter.clearEditorField();
+        }
+    }
+
     private static List<String> ids(List<KeyboardNote> notes) {
         String[] result = new String[notes.size()];
         for (int i = 0; i < notes.size(); i++) {

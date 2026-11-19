@@ -22,7 +22,6 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -125,11 +124,14 @@ final class GboardNotesPanelView {
 
         LinearLayout column = new LinearLayout(context);
         column.setOrientation(LinearLayout.VERTICAL);
-        column.addView(
-                buildHeader(context, palette, settings, selectedNotes, listener,
-                        () -> show(host, settings, Collections.<String>emptyList(), listener, false)),
-                new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 46)));
+
+        FrameLayout headerSlot = new FrameLayout(context);
+        column.addView(headerSlot, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(context, 46)));
+
+        PanelController controller = new PanelController(
+                context, palette, settings, listener, headerSlot, activeSelectedIds);
+        controller.renderHeader(selectedNotes);
 
         View hairline = new View(context);
         hairline.setBackgroundColor(palette.hairlineStroke);
@@ -143,11 +145,7 @@ final class GboardNotesPanelView {
                             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         } else {
             NotesScrollContainer scrollContainer = buildNotesScroll(
-                    context, palette, settings, selectionOrderById, listener,
-                    toggledId -> {
-                        List<String> next = toggleSelection(activeSelectedIds, toggledId);
-                        show(host, settings, next, listener, false);
-                    });
+                    context, palette, settings, selectionOrderById, listener, controller);
             column.addView(scrollContainer, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         }
@@ -177,6 +175,136 @@ final class GboardNotesPanelView {
 
         if (!animate && savedScrollY > 0) {
             restoreScrollY(panelRoot, savedScrollY);
+        }
+    }
+
+    private static final class CardBinding {
+        final KeyboardNote note;
+        final LinearLayout card;
+        final FrameLayout trailingSlot;
+        final TextView sequenceBadge;
+        final ImageView pinGlyph;
+        int renderedOrder;
+
+        CardBinding(
+                KeyboardNote note,
+                LinearLayout card,
+                FrameLayout trailingSlot,
+                TextView sequenceBadge,
+                ImageView pinGlyph,
+                int renderedOrder) {
+            this.note = note;
+            this.card = card;
+            this.trailingSlot = trailingSlot;
+            this.sequenceBadge = sequenceBadge;
+            this.pinGlyph = pinGlyph;
+            this.renderedOrder = renderedOrder;
+        }
+    }
+
+    private static final class PanelController {
+        final Context context;
+        final NotesPalette palette;
+        final GboardKeyboardNotesSettings.Snapshot settings;
+        final PanelListener listener;
+        final FrameLayout headerSlot;
+        final Map<String, CardBinding> cardBindings = new LinkedHashMap<String, CardBinding>();
+        List<String> selectedIds;
+
+        PanelController(
+                Context context,
+                NotesPalette palette,
+                GboardKeyboardNotesSettings.Snapshot settings,
+                PanelListener listener,
+                FrameLayout headerSlot,
+                List<String> initialSelectedIds) {
+            this.context = context;
+            this.palette = palette;
+            this.settings = settings;
+            this.listener = listener;
+            this.headerSlot = headerSlot;
+            this.selectedIds = new ArrayList<String>(initialSelectedIds);
+        }
+
+        boolean hasSelection() {
+            return !selectedIds.isEmpty();
+        }
+
+        void registerCard(CardBinding binding) {
+            if (binding != null && binding.note != null) {
+                cardBindings.put(binding.note.id, binding);
+            }
+        }
+
+        void toggle(String noteId) {
+            selectedIds = toggleSelection(selectedIds, noteId);
+            syncSelectionInPlace();
+        }
+
+        void clearSelection() {
+            if (selectedIds.isEmpty()) {
+                return;
+            }
+            selectedIds = new ArrayList<String>();
+            syncSelectionInPlace();
+        }
+
+        void renderHeader(List<KeyboardNote> selectedNotes) {
+            headerSlot.removeAllViews();
+            headerSlot.addView(
+                    buildHeader(context, palette, settings, selectedNotes, listener,
+                            this::clearSelection),
+                    new FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT));
+        }
+
+        private void syncSelectionInPlace() {
+            List<KeyboardNote> selectedNotes = new ArrayList<KeyboardNote>(selectedIds.size());
+            Map<String, Integer> orderById = new LinkedHashMap<String, Integer>();
+            for (String id : selectedIds) {
+                if (id == null || orderById.containsKey(id)) {
+                    continue;
+                }
+                KeyboardNote found = settings.findNote(id);
+                if (found != null) {
+                    selectedNotes.add(found);
+                    orderById.put(found.id, selectedNotes.size());
+                }
+            }
+            for (CardBinding binding : cardBindings.values()) {
+                Integer orderObj = orderById.get(binding.note.id);
+                int nextOrder = orderObj == null ? 0 : orderObj;
+                if (nextOrder == binding.renderedOrder) {
+                    continue;
+                }
+                boolean wasSelected = binding.renderedOrder > 0;
+                boolean isSelected = nextOrder > 0;
+                if (wasSelected != isSelected) {
+                    binding.card.setBackground(isSelected
+                            ? rippleRoundedStroke(palette.cardSurface, palette.accentTint,
+                                    palette.ripple, dp(context, 14), dp(context, 2))
+                            : rippleRounded(palette.cardSurface, palette.ripple, dp(context, 14)));
+                }
+                if (isSelected) {
+                    binding.sequenceBadge.setText(String.valueOf(nextOrder));
+                    binding.sequenceBadge.setVisibility(View.VISIBLE);
+                    if (binding.pinGlyph != null) {
+                        binding.pinGlyph.setVisibility(View.GONE);
+                    }
+                    binding.trailingSlot.setVisibility(View.VISIBLE);
+                } else {
+                    binding.sequenceBadge.setVisibility(View.GONE);
+                    if (binding.pinGlyph != null) {
+                        binding.pinGlyph.setVisibility(View.VISIBLE);
+                        binding.trailingSlot.setVisibility(View.VISIBLE);
+                    } else {
+                        binding.trailingSlot.setVisibility(View.GONE);
+                    }
+                }
+                binding.renderedOrder = nextOrder;
+            }
+            renderHeader(selectedNotes);
         }
     }
 
@@ -399,17 +527,13 @@ final class GboardNotesPanelView {
         return empty;
     }
 
-    private interface SelectionCallback {
-        void onToggleSelect(String noteId);
-    }
-
     private static NotesScrollContainer buildNotesScroll(
             Context context,
             NotesPalette palette,
             GboardKeyboardNotesSettings.Snapshot settings,
             Map<String, Integer> selectionOrderById,
             PanelListener listener,
-            SelectionCallback selectionCallback) {
+            PanelController controller) {
         final NotesScrollContainer container = new NotesScrollContainer(context, palette);
 
         final LinearLayout content = new LinearLayout(context);
@@ -423,14 +547,14 @@ final class GboardNotesPanelView {
         if (!pinned.isEmpty()) {
             content.addView(buildSectionLabel(context, palette, "Pinned", false));
             appendNotesGroup(content, context, palette, pinned, grid, selectionOrderById,
-                    listener, selectionCallback);
+                    listener, controller);
         }
         if (!others.isEmpty()) {
             if (!pinned.isEmpty()) {
                 content.addView(buildSectionLabel(context, palette, "Others", true));
             }
             appendNotesGroup(content, context, palette, others, grid, selectionOrderById,
-                    listener, selectionCallback);
+                    listener, controller);
         }
 
         container.setContentView(content);
@@ -445,13 +569,13 @@ final class GboardNotesPanelView {
             boolean grid,
             Map<String, Integer> selectionOrderById,
             PanelListener listener,
-            SelectionCallback selectionCallback) {
+            PanelController controller) {
         int gap = dp(context, 8);
         if (!grid) {
             for (int index = 0; index < notes.size(); index++) {
                 View card = buildNoteCard(
                         context, palette, notes.get(index), false, selectionOrderById,
-                        listener, selectionCallback);
+                        listener, controller);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 if (index > 0) {
@@ -469,7 +593,7 @@ final class GboardNotesPanelView {
 
             View left = buildNoteCard(
                     context, palette, notes.get(index), true, selectionOrderById,
-                    listener, selectionCallback);
+                    listener, controller);
             row.addView(left, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
@@ -479,7 +603,7 @@ final class GboardNotesPanelView {
             if (index + 1 < notes.size()) {
                 View right = buildNoteCard(
                         context, palette, notes.get(index + 1), true, selectionOrderById,
-                        listener, selectionCallback);
+                        listener, controller);
                 row.addView(right, new LinearLayout.LayoutParams(
                         0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
             } else {
@@ -503,10 +627,10 @@ final class GboardNotesPanelView {
             boolean grid,
             Map<String, Integer> selectionOrderById,
             PanelListener listener,
-            SelectionCallback selectionCallback) {
+            PanelController controller) {
         Integer sequenceNumber = selectionOrderById.get(note.id);
-        boolean selected = sequenceNumber != null;
-        boolean inSelectionMode = !selectionOrderById.isEmpty();
+        int initialOrder = sequenceNumber == null ? 0 : sequenceNumber;
+        boolean selected = initialOrder > 0;
 
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -518,18 +642,38 @@ final class GboardNotesPanelView {
         card.setClickable(true);
         card.setFocusable(true);
         card.setOnClickListener(v -> {
-            if (inSelectionMode) {
+            if (controller.hasSelection()) {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                selectionCallback.onToggleSelect(note.id);
+                controller.toggle(note.id);
                 return;
             }
             listener.onEdit(note);
         });
         card.setOnLongClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-            selectionCallback.onToggleSelect(note.id);
+            controller.toggle(note.id);
             return true;
         });
+
+        FrameLayout trailingSlot = new FrameLayout(context);
+        LinearLayout.LayoutParams slotLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        slotLp.setMarginStart(dp(context, 8));
+        trailingSlot.setLayoutParams(slotLp);
+
+        TextView sequenceBadge = buildSequenceBadge(context, palette, initialOrder);
+        sequenceBadge.setVisibility(selected ? View.VISIBLE : View.GONE);
+        trailingSlot.addView(sequenceBadge, new FrameLayout.LayoutParams(
+                dp(context, 20), dp(context, 20), Gravity.CENTER));
+
+        ImageView pinGlyph = null;
+        if (note.pinned) {
+            pinGlyph = buildTinyPinGlyph(context, palette);
+            pinGlyph.setVisibility(selected ? View.GONE : View.VISIBLE);
+            trailingSlot.addView(pinGlyph, new FrameLayout.LayoutParams(
+                    dp(context, 18), dp(context, 18), Gravity.CENTER));
+        }
+        trailingSlot.setVisibility((selected || note.pinned) ? View.VISIBLE : View.GONE);
 
         int maxBodyLines = grid ? 4 : 3;
 
@@ -547,12 +691,8 @@ final class GboardNotesPanelView {
             titleView.setEllipsize(TextUtils.TruncateAt.END);
             topRow.addView(titleView, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            topRow.addView(trailingSlot);
 
-            if (selected) {
-                topRow.addView(buildSequenceBadge(context, palette, sequenceNumber));
-            } else if (note.pinned) {
-                topRow.addView(buildTinyPinGlyph(context, palette));
-            }
             card.addView(topRow, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -584,23 +724,20 @@ final class GboardNotesPanelView {
             bodyView.setEllipsize(TextUtils.TruncateAt.END);
             row.addView(bodyView, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-            if (selected) {
-                row.addView(buildSequenceBadge(context, palette, sequenceNumber));
-            } else if (note.pinned) {
-                row.addView(buildTinyPinGlyph(context, palette));
-            }
+            row.addView(trailingSlot);
 
             card.addView(row, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         }
 
+        controller.registerCard(new CardBinding(
+                note, card, trailingSlot, sequenceBadge, pinGlyph, initialOrder));
         return card;
     }
 
     private static TextView buildSequenceBadge(Context context, NotesPalette palette, int number) {
         TextView badge = new TextView(context);
-        badge.setText(String.valueOf(number));
+        badge.setText(number > 0 ? String.valueOf(number) : "");
         badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f);
         badge.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         badge.setTextColor(palette.accentText);
@@ -609,10 +746,6 @@ final class GboardNotesPanelView {
         circle.setShape(GradientDrawable.OVAL);
         circle.setColor(palette.accentSurface);
         badge.setBackground(circle);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                dp(context, 20), dp(context, 20));
-        lp.setMarginStart(dp(context, 8));
-        badge.setLayoutParams(lp);
         return badge;
     }
 
@@ -633,10 +766,6 @@ final class GboardNotesPanelView {
         pin.setImageDrawable(NotesIcons.create(context, NotesIcons.PIN_FILLED,
                 NotesPalette.withAlpha(palette.accentTint, 0xD8), 13));
         pin.setScaleType(ImageView.ScaleType.CENTER);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                dp(context, 18), dp(context, 18));
-        lp.setMarginStart(dp(context, 6));
-        pin.setLayoutParams(lp);
         return pin;
     }
 

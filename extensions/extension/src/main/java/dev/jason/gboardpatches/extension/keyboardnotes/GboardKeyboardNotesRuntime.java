@@ -23,11 +23,28 @@ public final class GboardKeyboardNotesRuntime {
 
     private static Runnable pendingToastDismiss;
     private static GboardInImeNoteSheet activeNoteSheet;
+    private static boolean suppressingSyntheticRestart;
 
     private GboardKeyboardNotesRuntime() {
     }
 
+    static void runWithSyntheticRestartGuard(Runnable action) {
+        if (action == null) {
+            return;
+        }
+        boolean previous = suppressingSyntheticRestart;
+        suppressingSyntheticRestart = true;
+        try {
+            action.run();
+        } finally {
+            suppressingSyntheticRestart = previous;
+        }
+    }
+
     public static void start(Object receiver) {
+        if (suppressingSyntheticRestart) {
+            return;
+        }
         end();
         try {
             if (receiver instanceof InputMethodService ime) {
@@ -39,12 +56,15 @@ public final class GboardKeyboardNotesRuntime {
     }
 
     public static void end() {
+        if (suppressingSyntheticRestart) {
+            return;
+        }
         try {
             cancelToastDismiss();
             if (Looper.myLooper() == Looper.getMainLooper()) {
-                dismissNoteSheetSilently();
+                dismissNoteSheetSilently(false);
             } else {
-                MAIN.post(GboardKeyboardNotesRuntime::dismissNoteSheetSilently);
+                MAIN.post(() -> dismissNoteSheetSilently(false));
             }
             NotesInputConnectionRouter.clearEditorField();
             FrameLayout host = BRIDGE.findInputAreaHost();
@@ -110,7 +130,7 @@ public final class GboardKeyboardNotesRuntime {
                 return;
             }
             if (activeNoteSheet != null && activeNoteSheet.isShowing()) {
-                dismissNoteSheetSilently();
+                dismissNoteSheetSilently(true);
                 return;
             }
             // Single-tap Notes icon opens a blank note directly above Gboard with zero Activity jump.
@@ -121,7 +141,7 @@ public final class GboardKeyboardNotesRuntime {
     }
 
     private static void openInImeEditor(Context context, FrameLayout host, String noteId) {
-        dismissNoteSheetSilently();
+        dismissNoteSheetSilently(false);
         dismissPanel(host);
         InputMethodService ime = BRIDGE.service();
         if (ime == null) {
@@ -159,12 +179,12 @@ public final class GboardKeyboardNotesRuntime {
                 });
     }
 
-    private static void dismissNoteSheetSilently() {
+    private static void dismissNoteSheetSilently(boolean restoreHostKeyboard) {
         GboardInImeNoteSheet sheet = activeNoteSheet;
         activeNoteSheet = null;
         if (sheet != null) {
             try {
-                sheet.saveAndDismissSilently();
+                sheet.saveAndDismissSilently(restoreHostKeyboard);
             } catch (Throwable ignored) {
                 // Safe teardown.
             }

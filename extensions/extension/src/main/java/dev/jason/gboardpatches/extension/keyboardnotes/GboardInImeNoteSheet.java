@@ -24,6 +24,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -66,6 +67,12 @@ final class GboardInImeNoteSheet {
     private NotesScrollContainer editorScroll;
     private Runnable dismissToastRunnable;
     private int maxEditorHeightPx;
+    private int popupWidthPx;
+    private int lastPopupHeightPx;
+    private EditorInfo savedHostEditorInfo;
+    private InputConnection savedHostInputConnection;
+    private String initialHostFieldText;
+    private boolean switchedKeyboardMode;
 
     private GboardInImeNoteSheet(
             Context context,
@@ -99,34 +106,43 @@ final class GboardInImeNoteSheet {
         return popup != null && popup.isShowing();
     }
 
-    void saveAndDismissSilently() {
+    void saveAndDismissSilently(boolean restoreHostKeyboard) {
         if (finished) {
             return;
         }
         finished = true;
         saveIfNeeded();
-        teardownWindow();
+        teardownWindow(restoreHostKeyboard);
     }
 
     @SuppressLint("SetTextI18n")
     private boolean open(KeyboardNote existing) {
         try {
-            // Ensure current host InputConnection is wrapped and finish any active composing word.
+            // Capture the host app's EditorInfo & InputConnection BEFORE routing switches to us.
             try {
-                var hostIc = NotesInputConnectionRouter.unwrapHost(ime.getCurrentInputConnection());
-                if (hostIc != null) {
-                    hostIc.finishComposingText();
+                savedHostEditorInfo = ime.getCurrentInputEditorInfo();
+                savedHostInputConnection =
+                        NotesInputConnectionRouter.unwrapHost(ime.getCurrentInputConnection());
+                if (savedHostInputConnection != null) {
+                    savedHostInputConnection.finishComposingText();
+                    if (!NotesEditorBridge.isPasswordEditor(savedHostEditorInfo)) {
+                        NotesEditorBridge.CaptureResult captured =
+                                NotesEditorBridge.captureFromConnection(savedHostInputConnection);
+                        if (captured.hasText()) {
+                            initialHostFieldText = captured.text;
+                        }
+                    }
                 }
             } catch (Throwable ignored) {
                 // Best effort.
             }
 
-            int width = Math.max(dp(260), host.getWidth());
+            popupWidthPx = Math.max(dp(260), host.getWidth());
             int gboardTop = findVisibleGboardTop(host);
             int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
-            int popupHeight = Math.max(dp(200), gboardTop);
+            lastPopupHeightPx = Math.max(dp(200), gboardTop);
             int topSafeInset = dp(40);
-            int availableForBody = Math.max(dp(110), popupHeight - topSafeInset - dp(72));
+            int availableForBody = Math.max(dp(110), lastPopupHeightPx - topSafeInset - dp(72));
             maxEditorHeightPx = Math.min(
                     availableForBody,
                     Math.max(dp(150), Math.round(screenHeight * 0.36f)));
@@ -150,7 +166,7 @@ final class GboardInImeNoteSheet {
             content.setOrientation(LinearLayout.VERTICAL);
             content.setPadding(dp(8), dp(6), dp(8), dp(8));
 
-            // Compact header: [⌄ Notes menu] [Title inline] [Copy] [Delete] [Done]
+            // Compact header: [⌄ Notes menu] [Title inline] [Import*] [Copy] [Delete*] [Done]
             LinearLayout topBar = new LinearLayout(context);
             topBar.setOrientation(LinearLayout.HORIZONTAL);
             topBar.setGravity(Gravity.CENTER_VERTICAL);
@@ -177,6 +193,12 @@ final class GboardInImeNoteSheet {
             }
             topBar.addView(titleInput, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            if (initialHostFieldText != null && !initialHostFieldText.trim().isEmpty()) {
+                topBar.addView(buildIconButton(
+                        NotesIcons.CAPTURE, palette.accentTint, 19, "Paste from input",
+                        this::pasteFromHostInput));
+            }
 
             topBar.addView(buildIconButton(
                     NotesIcons.COPY, palette.secondaryText, 19, "Copy whole note",
@@ -287,7 +309,7 @@ final class GboardInImeNoteSheet {
             sheetLp.gravity = Gravity.BOTTOM;
             backdrop.addView(sheetContainer, sheetLp);
 
-            popup = new PopupWindow(backdrop, width, popupHeight, false);
+            popup = new PopupWindow(backdrop, popupWidthPx, lastPopupHeightPx, false);
             popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
             popup.setTouchable(true);
             // Critical: never enable outsideTouchable — keyboard taps below the popup would
@@ -311,13 +333,137 @@ final class GboardInImeNoteSheet {
                     .setInterpolator(new DecelerateInterpolator())
                     .start();
 
-            activateField(bodyInput);
+            EditorInfo noteInfo = activateField(bodyInput);
+            if (noteInfo != null && needsRichKeyboardSwitch(savedHostEditorInfo)) {
+                switchedKeyboardMode = switchImeToEditorInfo(noteInfo);
+                if (switchedKeyboardMode) {
+                    // Re-align popup height if Gboard's toolbar / voice strip expands upward.
+                    mainHandler.postDelayed(this::syncPopupAboveGboard, 80L);
+                    mainHandler.postDelayed(this::syncPopupAboveGboard, 220L);
+                }
+            }
             mainHandler.post(this::clampEditorHeight);
             return true;
         } catch (Throwable ignored) {
-            teardownWindow();
+            teardownWindow(false);
             return false;
         }
+    }
+
+    static boolean needsRichKeyboardSwitch(EditorInfo info) {
+        if (info == null) {
+            return true;
+        }
+        int inputType = info.inputType;
+        int clazz = inputType & InputType.TYPE_MASK_CLASS;
+        if (clazz != InputType.TYPE_CLASS_TEXT) {
+            // Termux (TYPE_NULL), numeric, phone, datetime fields suppress voice/text mode.
+            return true;
+        }
+        int variation = inputType & InputType.TYPE_MASK_VARIATION;
+        if (variation == InputType.TYPE_TEXT_VARIATION_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                || variation == InputType.TYPE_TEXT_VARIATION_URI
+                || variation == InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS
+                || variation == InputType.TYPE_TEXT_VARIATION_WEB_EMAIL_ADDRESS) {
+            return true;
+        }
+        if ((inputType & InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS) != 0) {
+            return true;
+        }
+        return info.privateImeOptions != null && info.privateImeOptions.contains("nm");
+    }
+
+    private boolean switchImeToEditorInfo(EditorInfo targetInfo) {
+        if (ime == null || targetInfo == null) {
+            return false;
+        }
+        final boolean[] succeeded = new boolean[1];
+        GboardKeyboardNotesRuntime.runWithSyntheticRestartGuard(() -> {
+            try {
+                ime.onStartInput(targetInfo, true);
+                ime.onStartInputView(targetInfo, true);
+                succeeded[0] = true;
+            } catch (Throwable ignored) {
+                succeeded[0] = false;
+            }
+        });
+        return succeeded[0];
+    }
+
+    private void syncPopupAboveGboard() {
+        if (finished || popup == null || !popup.isShowing() || host == null
+                || !host.isAttachedToWindow()) {
+            return;
+        }
+        try {
+            int gboardTop = findVisibleGboardTop(host);
+            int newPopupHeight = Math.max(dp(200), gboardTop);
+            int newWidth = Math.max(dp(260), host.getWidth());
+            if (Math.abs(newPopupHeight - lastPopupHeightPx) > dp(2)
+                    || newWidth != popupWidthPx) {
+                lastPopupHeightPx = newPopupHeight;
+                popupWidthPx = newWidth;
+                int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
+                int topSafeInset = dp(40);
+                int availableForBody = Math.max(dp(110), lastPopupHeightPx - topSafeInset - dp(72));
+                maxEditorHeightPx = Math.min(
+                        availableForBody,
+                        Math.max(dp(150), Math.round(screenHeight * 0.36f)));
+                int[] hostLoc = new int[2];
+                host.getLocationOnScreen(hostLoc);
+                popup.update(hostLoc[0], 0, popupWidthPx, lastPopupHeightPx);
+                clampEditorHeight();
+            }
+        } catch (Throwable ignored) {
+            // Safe layout sync.
+        }
+    }
+
+    private void pasteFromHostInput() {
+        if (finished || bodyInput == null) {
+            return;
+        }
+        String textToPaste = null;
+        if (savedHostInputConnection != null
+                && !NotesEditorBridge.isPasswordEditor(savedHostEditorInfo)) {
+            NotesEditorBridge.CaptureResult fresh =
+                    NotesEditorBridge.captureFromConnection(savedHostInputConnection);
+            if (fresh.hasText()) {
+                textToPaste = fresh.text;
+            }
+        }
+        if ((textToPaste == null || textToPaste.trim().isEmpty())
+                && initialHostFieldText != null && !initialHostFieldText.trim().isEmpty()) {
+            textToPaste = initialHostFieldText;
+        }
+        if (textToPaste == null || textToPaste.trim().isEmpty()) {
+            showInlineToast("Nothing in input");
+            return;
+        }
+        Editable editable = bodyInput.getText();
+        if (editable == null) {
+            return;
+        }
+        int start = Math.max(0, bodyInput.getSelectionStart());
+        int end = Math.max(0, bodyInput.getSelectionEnd());
+        if (start > end) {
+            int tmp = start;
+            start = end;
+            end = tmp;
+        }
+        int len = editable.length();
+        start = Math.min(start, len);
+        end = Math.min(end, len);
+        editable.replace(start, end, textToPaste);
+        bodyInput.setSelection(start + textToPaste.length());
+        activateField(bodyInput);
+        mainHandler.post(() -> {
+            clampEditorHeight();
+            ensureBodyCursorVisible();
+        });
+        showInlineToast("Pasted from input");
     }
 
     private void clampEditorHeight() {
@@ -335,15 +481,15 @@ final class GboardInImeNoteSheet {
         editorScroll.syncScrollbar();
     }
 
-    private void activateField(InImeEditText field) {
+    private EditorInfo activateField(InImeEditText field) {
         if (finished || field == null) {
-            return;
+            return null;
         }
         boolean isTitle = field == titleInput;
         titleInput.setActiveField(isTitle);
         bodyInput.setActiveField(!isTitle);
         Runnable nextField = isTitle ? () -> activateField(bodyInput) : null;
-        NotesInputConnectionRouter.attachEditorField(
+        return NotesInputConnectionRouter.attachEditorField(
                 field,
                 nextField,
                 (oldStart, oldEnd, newStart, newEnd, compStart, compEnd) -> {
@@ -515,7 +661,7 @@ final class GboardInImeNoteSheet {
         }
         finished = true;
         saveIfNeeded();
-        teardownWindow();
+        teardownWindow(true);
         if (listener != null) {
             listener.onCloseToKeyboard();
         }
@@ -527,7 +673,7 @@ final class GboardInImeNoteSheet {
         }
         finished = true;
         saveIfNeeded();
-        teardownWindow();
+        teardownWindow(true);
         if (listener != null) {
             listener.onOpenNotesMenu();
         }
@@ -541,14 +687,15 @@ final class GboardInImeNoteSheet {
         if (editingNoteId != null) {
             GboardKeyboardNotesSettings.deleteNote(context, editingNoteId);
         }
-        teardownWindow();
+        teardownWindow(true);
         if (listener != null) {
             listener.onDeleted();
         }
     }
 
-    private void teardownWindow() {
+    private void teardownWindow(boolean restoreHostKeyboard) {
         cancelToast();
+        mainHandler.removeCallbacksAndMessages(null);
         NotesInputConnectionRouter.clearEditorField();
         if (titleInput != null) {
             titleInput.setActiveField(false);
@@ -566,6 +713,12 @@ final class GboardInImeNoteSheet {
             } catch (Throwable ignored) {
                 // Safe teardown.
             }
+        }
+        if (restoreHostKeyboard && switchedKeyboardMode && savedHostEditorInfo != null) {
+            switchedKeyboardMode = false;
+            switchImeToEditorInfo(savedHostEditorInfo);
+        } else {
+            switchedKeyboardMode = false;
         }
     }
 

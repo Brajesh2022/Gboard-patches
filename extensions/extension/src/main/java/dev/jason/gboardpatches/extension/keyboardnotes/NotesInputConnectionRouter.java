@@ -83,25 +83,39 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         }
     }
 
-    static void attachEditorField(InImeEditText field, Runnable onNextField,
+    static EditorInfo activeEditorInfo() {
+        synchronized (LOCK) {
+            return activeEditorInfo;
+        }
+    }
+
+    static EditorInfo attachEditorField(InImeEditText field, Runnable onNextField,
             SelectionSyncCallback syncCallback) {
         if (field == null) {
             clearEditorField();
-            return;
+            return null;
         }
         EditorInfo info = new EditorInfo();
         InputConnection ic = field.onCreateInputConnection(info);
         if (ic == null) {
             ic = new BaseInputConnection(field, true);
         }
+        int selStart = Math.max(0, field.getSelectionStart());
+        int selEnd = Math.max(0, field.getSelectionEnd());
+        if (info.packageName == null && field.getContext() != null) {
+            info.packageName = field.getContext().getPackageName();
+        }
+        info.privateImeOptions = null;
+        info.initialSelStart = selStart;
+        info.initialSelEnd = selEnd;
         synchronized (LOCK) {
             activeField = field;
             activeFieldIc = ic;
             activeEditorInfo = info;
             onNextFieldAction = onNextField;
             selectionSyncCallback = syncCallback;
-            lastSyncedSelStart = Math.max(0, field.getSelectionStart());
-            lastSyncedSelEnd = Math.max(0, field.getSelectionEnd());
+            lastSyncedSelStart = selStart;
+            lastSyncedSelEnd = selEnd;
             for (NotesInputConnectionRouter router : ROUTER_BY_HOST.values()) {
                 if (router != null) {
                     router.setTarget(ic);
@@ -109,10 +123,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
             }
         }
         if (syncCallback != null) {
-            int selStart = Math.max(0, field.getSelectionStart());
-            int selEnd = Math.max(0, field.getSelectionEnd());
             syncCallback.onSelectionChanged(0, 0, selStart, selEnd, -1, -1);
         }
+        return info;
     }
 
     static void clearEditorField() {
