@@ -6,6 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -61,12 +62,14 @@ final class GboardInImeNoteSheet {
     private boolean finished;
 
     private PopupWindow popup;
+    private FrameLayout backdrop;
     private FrameLayout sheetContainer;
-    private LinearLayout selectionBar;
+    private LinearLayout floatingSelectionPill;
     private InImeEditText titleInput;
     private InImeEditText bodyInput;
     private InImeEditText focusedField;
     private NotesScrollContainer editorScroll;
+    private final RectF tempSelRect = new RectF();
     private Runnable dismissToastRunnable;
     private int maxEditorHeightPx;
     private int popupWidthPx;
@@ -151,7 +154,7 @@ final class GboardInImeNoteSheet {
 
             // Backdrop occupies ONLY the region above Gboard's toolbar.
             // Tapping anywhere in the dimmed space above the sheet closes straight to keyboard.
-            FrameLayout backdrop = new FrameLayout(context);
+            backdrop = new FrameLayout(context);
             backdrop.setBackgroundColor(NotesPalette.withAlpha(Color.BLACK, palette.dark ? 0x52 : 0x38));
             backdrop.setPadding(0, topSafeInset, 0, 0);
             backdrop.setClickable(true);
@@ -242,13 +245,6 @@ final class GboardInImeNoteSheet {
             hairlineLp.setMargins(dp(8), dp(2), dp(8), dp(4));
             content.addView(hairline, hairlineLp);
 
-            selectionBar = buildSelectionActionBar();
-            selectionBar.setVisibility(View.GONE);
-            LinearLayout.LayoutParams selBarLp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            selBarLp.setMargins(dp(6), dp(2), dp(6), dp(4));
-            content.addView(selectionBar, selBarLp);
-
             editorScroll = new NotesScrollContainer(context, palette);
             bodyInput = new InImeEditText(context, palette.accentTint);
             bodyInput.setBackground(null);
@@ -308,6 +304,8 @@ final class GboardInImeNoteSheet {
                     (v, l, t, r, b, ol, ot, or, ob) -> mainHandler.post(this::clampEditorHeight));
 
             editorScroll.setContentView(bodyInput);
+            editorScroll.scrollView().setOnScrollChangeListener(
+                    (v, scrollX, scrollY, oldScrollX, oldScrollY) -> updateSelectionActionBar());
             content.addView(editorScroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -318,6 +316,13 @@ final class GboardInImeNoteSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             sheetLp.gravity = Gravity.BOTTOM;
             backdrop.addView(sheetContainer, sheetLp);
+
+            floatingSelectionPill = buildSelectionActionBar();
+            floatingSelectionPill.setVisibility(View.GONE);
+            FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            pillLp.gravity = Gravity.TOP | Gravity.START;
+            backdrop.addView(floatingSelectionPill, pillLp);
 
             popup = new PopupWindow(backdrop, popupWidthPx, lastPopupHeightPx, false);
             popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -520,8 +525,10 @@ final class GboardInImeNoteSheet {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackground(roundedStroke(
-                palette.cardSurface, palette.hairlineStroke, dp(16), dp(1)));
+                palette.cardSurface, palette.hairlineStroke, dp(18), dp(1)));
+        bar.setElevation(dp(8));
         bar.setPadding(dp(4), dp(2), dp(4), dp(2));
+        bar.setClickable(true);
 
         bar.addView(buildSelectionChip("Cut", this::cutSelectedText));
         bar.addView(buildSelectionChip("Copy", this::copySelectedText));
@@ -538,8 +545,8 @@ final class GboardInImeNoteSheet {
         chip.setTextColor(palette.primaryText);
         chip.setGravity(Gravity.CENTER);
         chip.setSingleLine(true);
-        chip.setPadding(dp(10), 0, dp(10), 0);
-        chip.setBackground(rippleRounded(0x00000000, palette.ripple, dp(13)));
+        chip.setPadding(dp(11), 0, dp(11), 0);
+        chip.setBackground(rippleRounded(0x00000000, palette.ripple, dp(14)));
         chip.setClickable(true);
         chip.setFocusable(true);
         chip.setOnClickListener(v -> {
@@ -548,21 +555,84 @@ final class GboardInImeNoteSheet {
             }
         });
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                0, dp(30), 1f);
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
         chip.setLayoutParams(lp);
         return chip;
     }
 
     private void updateSelectionActionBar() {
-        if (selectionBar == null) {
+        if (floatingSelectionPill == null || backdrop == null) {
             return;
         }
         InImeEditText field = activeEditField();
-        boolean show = field != null && field.hasTextSelection();
-        int desired = show ? View.VISIBLE : View.GONE;
-        if (selectionBar.getVisibility() != desired) {
-            selectionBar.setVisibility(desired);
+        if (field == null || !field.hasTextSelection() || field.isDraggingSelection()
+                || !field.computeSelectionBoundsInView(tempSelRect)) {
+            floatingSelectionPill.setVisibility(View.GONE);
+            return;
         }
+        int backdropWidth = backdrop.getWidth();
+        int backdropHeight = backdrop.getHeight();
+        if (backdropWidth <= 0 || backdropHeight <= 0) {
+            backdrop.post(this::updateSelectionActionBar);
+            return;
+        }
+
+        int[] fieldLoc = new int[2];
+        int[] backdropLoc = new int[2];
+        field.getLocationInWindow(fieldLoc);
+        backdrop.getLocationInWindow(backdropLoc);
+        float relX = fieldLoc[0] - backdropLoc[0];
+        float relY = fieldLoc[1] - backdropLoc[1];
+
+        float selLeft = relX + tempSelRect.left;
+        float selTop = relY + tempSelRect.top;
+        float selRight = relX + tempSelRect.right;
+        float selBottom = relY + tempSelRect.bottom;
+
+        // If body selection is scrolled completely out of the visible scroll viewport, hide pill.
+        if (field == bodyInput && editorScroll != null) {
+            int[] scrollLoc = new int[2];
+            editorScroll.getLocationInWindow(scrollLoc);
+            float scrollTop = scrollLoc[1] - backdropLoc[1];
+            float scrollBottom = scrollTop + editorScroll.getHeight();
+            if (selBottom < scrollTop || selTop > scrollBottom) {
+                floatingSelectionPill.setVisibility(View.GONE);
+                return;
+            }
+            selTop = Math.max(selTop, scrollTop);
+            selBottom = Math.min(selBottom, scrollBottom);
+        }
+
+        floatingSelectionPill.measure(
+                View.MeasureSpec.makeMeasureSpec(backdropWidth - dp(16), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(dp(36), View.MeasureSpec.EXACTLY));
+        int pillW = floatingSelectionPill.getMeasuredWidth();
+        int pillH = floatingSelectionPill.getMeasuredHeight();
+        if (pillW <= 0 || pillH <= 0) {
+            return;
+        }
+
+        float centerX = (selLeft + selRight) * 0.5f;
+        int minX = dp(8);
+        int maxX = Math.max(minX, backdropWidth - pillW - dp(8));
+        int targetX = Math.max(minX, Math.min(maxX, Math.round(centerX - pillW * 0.5f)));
+
+        int topPadding = backdrop.getPaddingTop();
+        int minY = topPadding + dp(6);
+        int maxY = Math.max(minY, backdropHeight - pillH - dp(8));
+        // Anchor directly above selected text; flip below handles only if near the top edge.
+        int targetY = Math.round(selTop - pillH - dp(10));
+        if (targetY < minY) {
+            targetY = Math.min(maxY, Math.round(selBottom + dp(24)));
+        }
+
+        FrameLayout.LayoutParams lp =
+                (FrameLayout.LayoutParams) floatingSelectionPill.getLayoutParams();
+        lp.leftMargin = targetX;
+        lp.topMargin = targetY - topPadding;
+        floatingSelectionPill.setLayoutParams(lp);
+        floatingSelectionPill.setVisibility(View.VISIBLE);
+        floatingSelectionPill.bringToFront();
     }
 
     private InImeEditText activeEditField() {

@@ -186,12 +186,11 @@ public final class GboardCustomAiWriterRuntime {
                         @Override
                         public void onWordAccepted(
                                 InputConnection hostConnection,
-                                boolean replacedSelection,
-                                String originalSelection,
+                                CustomAiEditorBridge.VocabularySelectionCapture selectionCapture,
                                 String word) {
                             activeVocabularySheet = null;
                             CustomAiEditorBridge.UndoRecord undo = BRIDGE.commitVocabularyWord(
-                                    hostConnection, replacedSelection, originalSelection, word);
+                                    hostConnection, selectionCapture, word);
                             if (undo == null) {
                                 showTransientStatus(host, "Could not insert word", "Copy", () -> {
                                     BRIDGE.copyToClipboard(word);
@@ -203,9 +202,11 @@ public final class GboardCustomAiWriterRuntime {
                             GboardCustomAiWriterSettings.Snapshot latest =
                                     GboardCustomAiWriterSettings.snapshot(context);
                             if (latest.showUndoChip) {
+                                boolean replaced = undo.originalText != null
+                                        && !undo.originalText.isEmpty();
                                 showUndoPill(
                                         host,
-                                        replacedSelection ? "Replaced" : "Inserted",
+                                        replaced ? "Replaced" : "Inserted",
                                         undo);
                             }
                         }

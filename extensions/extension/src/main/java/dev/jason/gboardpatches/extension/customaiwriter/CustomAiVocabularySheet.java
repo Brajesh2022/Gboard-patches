@@ -61,8 +61,7 @@ final class CustomAiVocabularySheet {
     interface Listener {
         void onWordAccepted(
                 InputConnection hostConnection,
-                boolean replacedSelection,
-                String originalSelection,
+                CustomAiEditorBridge.VocabularySelectionCapture selectionCapture,
                 String word);
 
         void onDismissed();
@@ -90,8 +89,7 @@ final class CustomAiVocabularySheet {
 
     private EditorInfo savedHostEditorInfo;
     private InputConnection savedHostInputConnection;
-    private String initialSelectedText = "";
-    private boolean hadInitialSelection;
+    private CustomAiEditorBridge.VocabularySelectionCapture initialSelectionCapture;
     private boolean switchedKeyboardMode;
     private boolean finished;
     private int popupWidthPx;
@@ -148,25 +146,18 @@ final class CustomAiVocabularySheet {
     @SuppressLint("SetTextI18n")
     private boolean open() {
         try {
-            // Capture host app's EditorInfo, InputConnection, and active selection BEFORE routing.
+            // Capture host app's EditorInfo, InputConnection, and active selection BEFORE routing,
+            // and collapse the host selection immediately so the host Cut/Copy/Paste popup closes.
             try {
                 savedHostEditorInfo = ime.getCurrentInputEditorInfo();
                 savedHostInputConnection =
                         NotesInputConnectionRouter.unwrapHost(ime.getCurrentInputConnection());
-                if (savedHostInputConnection != null
-                        && !CustomAiEditorBridge.isPasswordEditor(savedHostEditorInfo)) {
-                    CharSequence sel = savedHostInputConnection.getSelectedText(0);
-                    if (sel != null) {
-                        String trimmed = sel.toString().trim();
-                        if (!trimmed.isEmpty()) {
-                            initialSelectedText = trimmed;
-                            hadInitialSelection = true;
-                        }
-                    }
-                }
+                initialSelectionCapture = CustomAiEditorBridge.captureAndClearSelection(
+                        savedHostInputConnection, savedHostEditorInfo);
             } catch (Throwable ignored) {
-                // Best effort selection read.
+                // Best effort selection capture.
             }
+            boolean hasInitialSelection = initialSelectionCapture != null;
 
             popupWidthPx = Math.max(dp(260), host.getWidth());
             int gboardTop = findVisibleGboardTop(host);
@@ -228,9 +219,9 @@ final class CustomAiVocabularySheet {
                     InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             searchInput.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
             searchInput.setPadding(dp(2), dp(6), dp(4), dp(6));
-            if (hadInitialSelection) {
-                searchInput.setText(initialSelectedText);
-                searchInput.setSelection(initialSelectedText.length());
+            if (hasInitialSelection) {
+                searchInput.setText(initialSelectionCapture.query);
+                searchInput.setSelection(initialSelectionCapture.query.length());
             }
             searchPill.addView(searchInput, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -244,7 +235,7 @@ final class CustomAiVocabularySheet {
             clearButton.setBackground(rippleCircle(0x00000000, palette.ripple));
             clearButton.setClickable(true);
             clearButton.setFocusable(true);
-            clearButton.setVisibility(hadInitialSelection ? View.VISIBLE : View.GONE);
+            clearButton.setVisibility(hasInitialSelection ? View.VISIBLE : View.GONE);
             clearButton.setOnClickListener(v -> {
                 cancelActiveSearch();
                 setLoadingIndicator(false);
@@ -398,7 +389,7 @@ final class CustomAiVocabularySheet {
                 }
             }
 
-            if (hadInitialSelection) {
+            if (hasInitialSelection) {
                 triggerSearch();
             } else {
                 hideResultsArea();
@@ -679,11 +670,10 @@ final class CustomAiVocabularySheet {
         finished = true;
         cancelActiveSearch();
         InputConnection hostIc = savedHostInputConnection;
-        boolean replaced = hadInitialSelection;
-        String origSelection = initialSelectedText;
+        CustomAiEditorBridge.VocabularySelectionCapture capture = initialSelectionCapture;
         teardownWindow(true);
         if (listener != null) {
-            listener.onWordAccepted(hostIc, replaced, origSelection, word);
+            listener.onWordAccepted(hostIc, capture, word);
         }
     }
 

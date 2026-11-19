@@ -150,6 +150,52 @@ public final class InImeEditText extends EditText {
         return start >= 0 && end >= 0 && start != end;
     }
 
+    public boolean isDraggingSelection() {
+        return dragMode != DRAG_NONE;
+    }
+
+    /**
+     * Populates {@code out} with the visual bounds of the active selection in this view's local
+     * coordinate space (accounting for padding and internal scroll). Returns {@code false} if no
+     * selection or layout is available.
+     */
+    public boolean computeSelectionBoundsInView(RectF out) {
+        if (out == null || !activeField || !hasTextSelection()) {
+            return false;
+        }
+        Layout layout = getLayout();
+        int len = length();
+        if (layout == null || len == 0) {
+            return false;
+        }
+        int selMin = Math.max(0, Math.min(Math.min(getSelectionStart(), getSelectionEnd()), len));
+        int selMax = Math.max(selMin, Math.min(Math.max(getSelectionStart(), getSelectionEnd()), len));
+        if (selMin >= selMax) {
+            return false;
+        }
+        int startLine = layout.getLineForOffset(selMin);
+        int endLine = layout.getLineForOffset(Math.max(selMin, selMax - 1));
+        int lineCount = layout.getLineCount();
+
+        float startX = computeOffsetX(layout, startLine, selMin, false);
+        float endX;
+        if (startLine == endLine) {
+            endX = computeOffsetX(layout, endLine, selMax, true);
+        } else {
+            // Anchor horizontal center to the top line of a multi-line selection.
+            int firstLineVisEnd = layout.getLineVisibleEnd(startLine);
+            endX = computeOffsetX(layout, startLine, firstLineVisEnd, true);
+        }
+        float left = Math.min(startX, endX);
+        float right = Math.max(startX, endX);
+        float top = getExtendedPaddingTop() + layout.getLineTop(startLine) - getScrollY();
+        float spacingBottom = (endLine < lineCount - 1) ? layout.getSpacingAdd() : 0f;
+        float bottom = getExtendedPaddingTop() + layout.getLineBottom(endLine) - spacingBottom
+                - getScrollY();
+        out.set(left, top, Math.max(left + 1f, right), Math.max(top + 1f, bottom));
+        return true;
+    }
+
     public void collapseSelectionToEnd() {
         Editable text = getText();
         if (text == null) {
@@ -238,6 +284,7 @@ public final class InImeEditText extends EditText {
                     if (cursorListener != null) {
                         cursorListener.onFieldTapped(this);
                     }
+                    notifyCursorChanged();
                     return true;
                 }
 
@@ -268,6 +315,7 @@ public final class InImeEditText extends EditText {
                     dragMode = DRAG_NONE;
                     disallowParentIntercept(false);
                     invalidate();
+                    notifyCursorChanged();
                     return true;
                 }
                 if (!movedDuringTouch) {
@@ -300,6 +348,7 @@ public final class InImeEditText extends EditText {
                 if (dragMode != DRAG_NONE) {
                     dragMode = DRAG_NONE;
                     disallowParentIntercept(false);
+                    notifyCursorChanged();
                 }
                 return true;
             }
@@ -371,6 +420,7 @@ public final class InImeEditText extends EditText {
             disallowParentIntercept(true);
             performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             invalidate();
+            notifyCursorChanged();
         }
     }
 

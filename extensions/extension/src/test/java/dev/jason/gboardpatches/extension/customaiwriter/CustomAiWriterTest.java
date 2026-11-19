@@ -504,19 +504,41 @@ public final class CustomAiWriterTest {
                         return hostField.getText();
                     }
                 };
+        EditorInfo info = new EditorInfo();
+        info.inputType = InputType.TYPE_CLASS_TEXT;
 
+        // Capturing selection immediately collapses host selection (dismissing host ActionMode).
+        CustomAiEditorBridge.VocabularySelectionCapture capture =
+                CustomAiEditorBridge.captureAndClearSelection(ic, info);
+        assertEquals("happy", capture.query);
+        assertEquals(10, hostField.getSelectionStart());
+        assertEquals(10, hostField.getSelectionEnd());
+        assertTrue(ic.getSelectedText(0) == null);
+
+        // Accepting suggestion still atomically replaces the originally selected word mid-sentence.
         CustomAiEditorBridge bridge = new CustomAiEditorBridge();
         CustomAiEditorBridge.UndoRecord replaceUndo =
-                bridge.commitVocabularyWord(ic, true, "happy", "ecstatic");
+                bridge.commitVocabularyWord(ic, capture, "ecstatic");
         assertEquals("I am ecstatic today", hostField.getText().toString());
         assertTrue(CustomAiEditorBridge.undoOnConnection(ic, replaceUndo));
         assertEquals("I am happy today", hostField.getText().toString());
 
-        // Insert without selection at end of text
+        // Trailing space inside selection is preserved cleanly on replace.
+        hostField.setText("I am happy today");
+        hostField.setSelection(5, 11); // "happy " selected
+        CustomAiEditorBridge.VocabularySelectionCapture spaceCapture =
+                CustomAiEditorBridge.captureAndClearSelection(ic, info);
+        assertEquals("happy", spaceCapture.query);
+        assertEquals(" ", spaceCapture.trailingSpaces);
+        bridge.commitVocabularyWord(ic, spaceCapture, "joyful");
+        assertEquals("I am joyful today", hostField.getText().toString());
+
+        // Insert without selection at end of text.
         hostField.setText("I feel ");
         hostField.setSelection(7);
+        assertTrue(CustomAiEditorBridge.captureAndClearSelection(ic, info) == null);
         CustomAiEditorBridge.UndoRecord insertUndo =
-                bridge.commitVocabularyWord(ic, false, "", "serene");
+                bridge.commitVocabularyWord(ic, null, "serene");
         assertEquals("I feel serene", hostField.getText().toString());
         assertTrue(CustomAiEditorBridge.undoOnConnection(ic, insertUndo));
         assertEquals("I feel ", hostField.getText().toString());

@@ -69,6 +69,30 @@ public final class CustomAiEditorBridge {
         }
     }
 
+    public static final class VocabularySelectionCapture {
+        public final String rawText;
+        public final String query;
+        public final String leadingSpaces;
+        public final String trailingSpaces;
+        public final int selStart;
+        public final int selEnd;
+
+        VocabularySelectionCapture(
+                String rawText,
+                String query,
+                String leadingSpaces,
+                String trailingSpaces,
+                int selStart,
+                int selEnd) {
+            this.rawText = rawText;
+            this.query = query;
+            this.leadingSpaces = leadingSpaces;
+            this.trailingSpaces = trailingSpaces;
+            this.selStart = selStart;
+            this.selEnd = selEnd;
+        }
+    }
+
     public static final class UndoRecord {
         public final long generation;
         public final Scope scope;
@@ -242,10 +266,86 @@ public final class CustomAiEditorBridge {
         }
     }
 
+    /**
+     * Captures the currently selected text in the host app and immediately collapses the host
+     * selection to its end offset so Android dismisses the host app's floating Cut/Copy/Paste
+     * menu before the Vocabulary sheet opens.
+     */
+    public static VocabularySelectionCapture captureAndClearSelection(
+            InputConnection hostConnection,
+            EditorInfo info) {
+        if (hostConnection == null || isPasswordEditor(info)) {
+            return null;
+        }
+        InputConnection ic = NotesInputConnectionRouter.unwrapHost(hostConnection);
+        if (ic == null) {
+            return null;
+        }
+        try {
+            CharSequence sel = ic.getSelectedText(0);
+            if (sel == null || sel.length() == 0) {
+                return null;
+            }
+            String raw = sel.toString();
+            String trimmed = raw.trim();
+            if (trimmed.isEmpty()) {
+                return null;
+            }
+            int firstNonSpace = 0;
+            while (firstNonSpace < raw.length()
+                    && Character.isWhitespace(raw.charAt(firstNonSpace))) {
+                firstNonSpace++;
+            }
+            int lastNonSpace = raw.length();
+            while (lastNonSpace > firstNonSpace
+                    && Character.isWhitespace(raw.charAt(lastNonSpace - 1))) {
+                lastNonSpace--;
+            }
+            String leading = raw.substring(0, firstNonSpace);
+            String trailing = raw.substring(lastNonSpace);
+
+            int selStart = -1;
+            int selEnd = -1;
+            try {
+                ExtractedTextRequest req = new ExtractedTextRequest();
+                req.flags = 0;
+                req.hintMaxChars = MAX_FALLBACK_SURROUNDING * 2;
+                req.hintMaxLines = 200;
+                ExtractedText extracted = ic.getExtractedText(req, 0);
+                if (extracted != null
+                        && extracted.selectionStart >= 0
+                        && extracted.selectionEnd >= 0
+                        && extracted.selectionStart != extracted.selectionEnd) {
+                    selStart = Math.min(extracted.selectionStart, extracted.selectionEnd);
+                    selEnd = Math.max(extracted.selectionStart, extracted.selectionEnd);
+                }
+            } catch (Throwable ignored) {
+                // Fall back to commit-same-text selection collapse below.
+            }
+
+            // Immediately collapse host selection to dismiss the host Cut/Copy/Paste ActionMode.
+            ic.beginBatchEdit();
+            try {
+                ic.finishComposingText();
+                if (selEnd >= 0) {
+                    ic.setSelection(selEnd, selEnd);
+                } else {
+                    ic.commitText(raw, 1);
+                }
+            } finally {
+                ic.endBatchEdit();
+            }
+
+            return new VocabularySelectionCapture(
+                    raw, trimmed, leading, trailing, selStart, selEnd);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     public UndoRecord commitVocabularyWord(
             InputConnection preferredHostConnection,
-            boolean replacedSelection,
-            String originalSelection,
+            VocabularySelectionCapture selectionCapture,
             String word) {
         if (word == null || word.isEmpty()) {
             return null;
@@ -254,21 +354,75 @@ public final class CustomAiEditorBridge {
         if (service != null && isPasswordEditor(service.getCurrentInputEditorInfo())) {
             return null;
         }
-        InputConnection connection = preferredHostConnection != null
-                ? NotesInputConnectionRouter.unwrapHost(preferredHostConnection)
-                : (service != null
-                        ? NotesInputConnectionRouter.unwrapHost(service.getCurrentInputConnection())
+        // Prefer the live host InputConnection in case the host refreshed its IC after ActionMode closed.
+        InputConnection liveHost = service != null
+                ? NotesInputConnectionRouter.unwrapHost(service.getCurrentInputConnection())
+                : null;
+        InputConnection connection = liveHost != null
+                ? liveHost
+                : (preferredHostConnection != null
+                        ? NotesInputConnectionRouter.unwrapHost(preferredHostConnection)
                         : null);
         if (connection == null) {
             return null;
         }
         try {
+            boolean replaced = false;
+            String committedText = word;
             connection.beginBatchEdit();
             try {
                 connection.finishComposingText();
-                boolean committed = connection.commitText(word, 1);
-                if (!committed) {
-                    return null;
+                if (selectionCapture != null) {
+                    String replacement = selectionCapture.leadingSpaces
+                            + word
+                            + selectionCapture.trailingSpaces;
+                    CharSequence liveSel = connection.getSelectedText(0);
+                    if (liveSel != null && liveSel.length() > 0) {
+                        if (!connection.commitText(replacement, 1)) {
+                            return null;
+                        }
+                        replaced = true;
+                        committedText = replacement;
+                    } else {
+                        int rawLen = selectionCapture.rawText.length();
+                        CharSequence before = connection.getTextBeforeCursor(rawLen, 0);
+                        if (before != null && selectionCapture.rawText.contentEquals(before)) {
+                            connection.deleteSurroundingText(rawLen, 0);
+                            if (!connection.commitText(replacement, 1)) {
+                                return null;
+                            }
+                            replaced = true;
+                            committedText = replacement;
+                        } else if (selectionCapture.selStart >= 0
+                                && selectionCapture.selEnd > selectionCapture.selStart
+                                && connection.setSelection(
+                                        selectionCapture.selStart, selectionCapture.selEnd)) {
+                            CharSequence reselected = connection.getSelectedText(0);
+                            if (reselected != null
+                                    && selectionCapture.rawText.contentEquals(reselected)) {
+                                if (!connection.commitText(replacement, 1)) {
+                                    return null;
+                                }
+                                replaced = true;
+                                committedText = replacement;
+                            } else {
+                                // External text changed; fall back cleanly to insert at end.
+                                connection.setSelection(
+                                        selectionCapture.selEnd, selectionCapture.selEnd);
+                                if (!connection.commitText(word, 1)) {
+                                    return null;
+                                }
+                            }
+                        } else {
+                            if (!connection.commitText(word, 1)) {
+                                return null;
+                            }
+                        }
+                    }
+                } else {
+                    if (!connection.commitText(word, 1)) {
+                        return null;
+                    }
                 }
             } finally {
                 connection.endBatchEdit();
@@ -276,8 +430,8 @@ public final class CustomAiEditorBridge {
             return new UndoRecord(
                     generation,
                     Scope.SELECTION,
-                    replacedSelection && originalSelection != null ? originalSelection : "",
-                    word);
+                    replaced ? selectionCapture.rawText : "",
+                    committedText);
         } catch (Throwable ignored) {
             return null;
         }
