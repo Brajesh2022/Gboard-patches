@@ -3797,7 +3797,7 @@
         <translation locale="zh-Hant">無法開啟自訂 AI 寫作工具設定。</translation>
     </string>
     <string name="gboard_custom_ai_master_summary">
-        <translation locale="en">Adds customizable AI tools to Gboard's toolbar menu. Drag any enabled tool onto the top bar.</translation>
+        <translation locale="en">Adds customizable AI tools to Gboard\'s toolbar menu. Drag any enabled tool onto the top bar.</translation>
         <translation locale="zh-Hant">將自訂 AI 工具加入 Gboard 工具列選單，可自由拖曳至頂部工具列。</translation>
     </string>
     <string name="gboard_custom_ai_section_api">
