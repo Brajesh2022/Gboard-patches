@@ -188,6 +188,43 @@ public final class KeyboardNotesTest {
         assertEquals("WhatsApp msg! ok", hostIc.buffer.toString());
     }
 
+    @Test
+    public void multiSelectPreservesExactSelectionSequenceForInsertCopyPinAndDelete() {
+        KeyboardNote a = new KeyboardNote("a", "First", "Alpha", false, 1L);
+        KeyboardNote b = new KeyboardNote("b", "Second", "Beta", false, 2L);
+        KeyboardNote c = new KeyboardNote("c", "", "Gamma", false, 3L);
+
+        // Toggle selection in sequence: b -> c -> a, then deselect c -> [b, a].
+        List<String> selected = GboardNotesPanelView.toggleSelection(
+                Collections.<String>emptyList(), "b");
+        selected = GboardNotesPanelView.toggleSelection(selected, "c");
+        selected = GboardNotesPanelView.toggleSelection(selected, "a");
+        assertEquals(Arrays.asList("b", "c", "a"), selected);
+
+        assertEquals("Beta\nGamma\nAlpha", KeyboardNote.joinForInsert(Arrays.asList(b, c, a)));
+        assertEquals("Second\nBeta\n\nGamma\n\nFirst\nAlpha",
+                KeyboardNote.joinForCopy(Arrays.asList(b, c, a)));
+
+        selected = GboardNotesPanelView.toggleSelection(selected, "c");
+        assertEquals(Arrays.asList("b", "a"), selected);
+
+        // Batch pin & batch delete + undo restore.
+        List<KeyboardNote> all = Arrays.asList(a, b, c);
+        List<KeyboardNote> pinned = GboardKeyboardNotesSettings.applySetPinnedBatch(
+                all, Arrays.asList("b", "c"), true);
+        assertEquals(Arrays.asList("b", "c", "a"), ids(pinned));
+        assertTrue(pinned.get(0).pinned);
+        assertTrue(pinned.get(1).pinned);
+        assertFalse(pinned.get(2).pinned);
+
+        GboardKeyboardNotesSettings.BatchDeleteResult deleted =
+                GboardKeyboardNotesSettings.applyDeleteBatch(pinned, Arrays.asList("b", "a"));
+        assertNotNull(deleted);
+        assertEquals(2, deleted.removedCount);
+        assertEquals(Collections.singletonList("c"), ids(deleted.updatedNotes));
+        assertEquals(Arrays.asList("b", "c", "a"), ids(deleted.previousNotes));
+    }
+
     private static List<String> ids(List<KeyboardNote> notes) {
         String[] result = new String[notes.size()];
         for (int i = 0; i < notes.size(); i++) {

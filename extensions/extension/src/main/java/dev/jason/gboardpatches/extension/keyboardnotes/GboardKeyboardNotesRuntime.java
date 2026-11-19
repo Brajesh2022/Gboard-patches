@@ -8,6 +8,10 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
 /** Lifecycle and interaction coordinator for Keyboard Notes inside Gboard. */
 public final class GboardKeyboardNotesRuntime {
     private static final long INSERT_TOAST_MS = 2_000L;
@@ -169,7 +173,12 @@ public final class GboardKeyboardNotesRuntime {
 
     private static void openPanel(FrameLayout host, Context context,
             GboardKeyboardNotesSettings.Snapshot settings, boolean animate) {
-        GboardNotesPanelView.show(host, settings, null, createPanelListener(host, context), animate);
+        GboardNotesPanelView.show(
+                host,
+                settings,
+                Collections.<String>emptyList(),
+                createPanelListener(host, context),
+                animate);
     }
 
     private static GboardNotesPanelView.PanelListener createPanelListener(
@@ -207,8 +216,13 @@ public final class GboardKeyboardNotesRuntime {
             }
 
             @Override
-            public void onInsert(KeyboardNote note) {
-                String text = note.insertText();
+            public void onEdit(KeyboardNote note) {
+                openInImeEditor(context, host, note.id);
+            }
+
+            @Override
+            public void onInsertNotes(List<KeyboardNote> orderedNotes) {
+                String text = KeyboardNote.joinForInsert(orderedNotes);
                 if (text.isEmpty()) {
                     return;
                 }
@@ -227,54 +241,66 @@ public final class GboardKeyboardNotesRuntime {
                     dismissPanel(host);
                     return;
                 }
-                showTimedToast(host, "Inserted", "Undo", () -> BRIDGE.undoInsert(undo),
+                int count = orderedNotes.size();
+                String message = count > 1 ? "Inserted " + count + " notes" : "Inserted";
+                showTimedToast(host, message, "Undo", () -> BRIDGE.undoInsert(undo),
                         INSERT_TOAST_MS);
             }
 
             @Override
-            public void onEdit(KeyboardNote note) {
-                openInImeEditor(context, host, note.id);
-            }
-
-            @Override
-            public void onTogglePin(KeyboardNote note) {
-                KeyboardNote updated = GboardKeyboardNotesSettings.togglePin(context, note.id);
+            public void onSetPinnedNotes(List<KeyboardNote> orderedNotes, boolean pinned) {
+                List<String> ids = extractIds(orderedNotes);
+                GboardKeyboardNotesSettings.setPinnedForNotes(context, ids, pinned);
                 GboardKeyboardNotesSettings.Snapshot refreshed =
                         GboardKeyboardNotesSettings.snapshot(context);
                 openPanel(host, context, refreshed, false);
-                if (updated != null) {
-                    showTimedToast(host, updated.pinned ? "Pinned" : "Unpinned", null, null,
-                            NOTICE_TOAST_MS);
-                }
+                showTimedToast(host, pinned ? "Pinned" : "Unpinned", null, null, NOTICE_TOAST_MS);
             }
 
             @Override
-            public void onCopy(KeyboardNote note) {
-                String text = note.wholeText();
+            public void onCopyNotes(List<KeyboardNote> orderedNotes) {
+                String text = KeyboardNote.joinForCopy(orderedNotes);
                 if (BRIDGE.copyToClipboard(text)) {
-                    showTimedToast(host, "Copied", null, null, NOTICE_TOAST_MS);
+                    int count = orderedNotes.size();
+                    String message = count > 1 ? "Copied " + count + " notes" : "Copied";
+                    showTimedToast(host, message, null, null, NOTICE_TOAST_MS);
                 }
             }
 
             @Override
-            public void onDelete(KeyboardNote note) {
-                GboardKeyboardNotesSettings.DeleteResult deleted =
-                        GboardKeyboardNotesSettings.deleteNote(context, note.id);
+            public void onDeleteNotes(List<KeyboardNote> orderedNotes) {
+                List<String> ids = extractIds(orderedNotes);
+                GboardKeyboardNotesSettings.BatchDeleteResult deleted =
+                        GboardKeyboardNotesSettings.deleteNotes(context, ids);
                 if (deleted == null) {
                     return;
                 }
                 GboardKeyboardNotesSettings.Snapshot refreshed =
                         GboardKeyboardNotesSettings.snapshot(context);
                 openPanel(host, context, refreshed, false);
-                showTimedToast(host, "Note deleted", "Undo", () -> {
-                    GboardKeyboardNotesSettings.restoreNoteAt(
-                            context, deleted.removedNote, deleted.removedIndex);
+                String message = deleted.removedCount > 1
+                        ? deleted.removedCount + " notes deleted"
+                        : "Note deleted";
+                showTimedToast(host, message, "Undo", () -> {
+                    GboardKeyboardNotesSettings.saveNotes(context, deleted.previousNotes);
                     GboardKeyboardNotesSettings.Snapshot restored =
                             GboardKeyboardNotesSettings.snapshot(context);
                     openPanel(host, context, restored, false);
                 }, DELETE_UNDO_TOAST_MS);
             }
         };
+    }
+
+    private static List<String> extractIds(List<KeyboardNote> notes) {
+        List<String> ids = new ArrayList<String>();
+        if (notes != null) {
+            for (KeyboardNote note : notes) {
+                if (note != null && note.id != null) {
+                    ids.add(note.id);
+                }
+            }
+        }
+        return ids;
     }
 
     private static void showTimedToast(FrameLayout host, String message, String actionLabel,

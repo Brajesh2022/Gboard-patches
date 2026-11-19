@@ -101,6 +101,20 @@ public final class GboardKeyboardNotesSettings {
         }
     }
 
+    public static final class BatchDeleteResult {
+        public final int removedCount;
+        public final List<KeyboardNote> previousNotes;
+        public final List<KeyboardNote> updatedNotes;
+
+        BatchDeleteResult(int removedCount, List<KeyboardNote> previousNotes,
+                List<KeyboardNote> updatedNotes) {
+            this.removedCount = removedCount;
+            this.previousNotes = Collections.unmodifiableList(
+                    new ArrayList<KeyboardNote>(previousNotes));
+            this.updatedNotes = updatedNotes;
+        }
+    }
+
     private GboardKeyboardNotesSettings() {
     }
 
@@ -175,6 +189,22 @@ public final class GboardKeyboardNotesSettings {
         return saveNotes(context, result.updatedNotes) ? result : null;
     }
 
+    public static BatchDeleteResult deleteNotes(Context context, List<String> noteIds) {
+        List<KeyboardNote> current = new ArrayList<KeyboardNote>(snapshot(context).notes);
+        BatchDeleteResult result = applyDeleteBatch(current, noteIds);
+        if (result == null || result.removedCount == 0) {
+            return null;
+        }
+        return saveNotes(context, result.updatedNotes) ? result : null;
+    }
+
+    public static boolean setPinnedForNotes(Context context, List<String> noteIds,
+            boolean pinned) {
+        List<KeyboardNote> current = new ArrayList<KeyboardNote>(snapshot(context).notes);
+        List<KeyboardNote> updated = applySetPinnedBatch(current, noteIds, pinned);
+        return updated != null && saveNotes(context, updated);
+    }
+
     public static boolean restoreNoteAt(Context context, KeyboardNote note, int index) {
         if (note == null || note.isBlank()) {
             return false;
@@ -239,6 +269,45 @@ public final class GboardKeyboardNotesSettings {
             }
         }
         return null;
+    }
+
+    static BatchDeleteResult applyDeleteBatch(List<KeyboardNote> existing, List<String> noteIds) {
+        if (existing == null || existing.isEmpty() || noteIds == null || noteIds.isEmpty()) {
+            return null;
+        }
+        Set<String> targets = new LinkedHashSet<String>(noteIds);
+        List<KeyboardNote> updated = new ArrayList<KeyboardNote>(existing.size());
+        int removedCount = 0;
+        for (KeyboardNote note : existing) {
+            if (targets.contains(note.id)) {
+                removedCount++;
+            } else {
+                updated.add(note);
+            }
+        }
+        if (removedCount == 0) {
+            return null;
+        }
+        return new BatchDeleteResult(removedCount, existing, updated);
+    }
+
+    static List<KeyboardNote> applySetPinnedBatch(List<KeyboardNote> existing,
+            List<String> noteIds, boolean pinned) {
+        if (existing == null || existing.isEmpty() || noteIds == null || noteIds.isEmpty()) {
+            return null;
+        }
+        Set<String> targets = new LinkedHashSet<String>(noteIds);
+        List<KeyboardNote> updated = new ArrayList<KeyboardNote>(existing.size());
+        boolean changed = false;
+        for (KeyboardNote note : existing) {
+            if (targets.contains(note.id) && note.pinned != pinned) {
+                updated.add(note.withPinned(pinned));
+                changed = true;
+            } else {
+                updated.add(note);
+            }
+        }
+        return changed ? normalizeOrder(updated) : null;
     }
 
     static List<KeyboardNote> applyRestoreAt(List<KeyboardNote> existing, KeyboardNote note,

@@ -3,6 +3,7 @@ package dev.jason.gboardpatches.extension.keyboardnotes;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.util.List;
 import java.util.UUID;
 
 /** Immutable persistent note entry for Keyboard Notes. */
@@ -64,6 +65,54 @@ public final class KeyboardNote {
             return cleanBody;
         }
         return cleanTitle;
+    }
+
+    /** Joins selected notes in exact selection order for insertion into the active app. */
+    public static String joinForInsert(List<KeyboardNote> orderedNotes) {
+        if (orderedNotes == null || orderedNotes.isEmpty()) {
+            return "";
+        }
+        StringBuilder sb = new StringBuilder();
+        for (KeyboardNote note : orderedNotes) {
+            if (note == null) {
+                continue;
+            }
+            String piece = note.insertText();
+            if (piece.isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(piece);
+        }
+        return sb.toString();
+    }
+
+    /** Joins selected notes in exact selection order for copying to the clipboard. */
+    public static String joinForCopy(List<KeyboardNote> orderedNotes) {
+        if (orderedNotes == null || orderedNotes.isEmpty()) {
+            return "";
+        }
+        if (orderedNotes.size() == 1) {
+            KeyboardNote single = orderedNotes.get(0);
+            return single == null ? "" : single.wholeText();
+        }
+        StringBuilder sb = new StringBuilder();
+        for (KeyboardNote note : orderedNotes) {
+            if (note == null) {
+                continue;
+            }
+            String piece = note.wholeText();
+            if (piece.isEmpty()) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append("\n\n");
+            }
+            sb.append(piece);
+        }
+        return sb.toString();
     }
 
     /** Single-line primary label for compact contexts (e.g., Settings row title). */
