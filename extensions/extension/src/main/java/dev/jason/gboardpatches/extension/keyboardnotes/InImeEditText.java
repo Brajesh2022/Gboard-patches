@@ -33,10 +33,12 @@ public final class InImeEditText extends EditText {
     }
 
     private static final long BLINK_INTERVAL_MS = 530L;
+    private static final long INSERTION_HANDLE_TIMEOUT_MS = 4_000L;
     private static final int DRAG_NONE = 0;
     private static final int DRAG_START_HANDLE = 1;
     private static final int DRAG_END_HANDLE = 2;
     private static final int DRAG_LONG_PRESS_EXTEND = 3;
+    private static final int DRAG_CURSOR_HANDLE = 4;
 
     private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -55,9 +57,11 @@ public final class InImeEditText extends EditText {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable blinkRunnable;
     private final Runnable longPressRunnable;
+    private final Runnable hideInsertionHandleRunnable;
 
     private boolean activeField;
     private boolean caretVisible = true;
+    private boolean insertionHandleVisible;
     private CursorListener cursorListener;
     private float downX;
     private float downY;
@@ -113,6 +117,15 @@ public final class InImeEditText extends EditText {
             }
         };
         this.longPressRunnable = this::performLongPressWordSelection;
+        this.hideInsertionHandleRunnable = () -> {
+            if (dragMode == DRAG_CURSOR_HANDLE) {
+                return;
+            }
+            if (insertionHandleVisible) {
+                insertionHandleVisible = false;
+                invalidate();
+            }
+        };
     }
 
     public void setCursorListener(CursorListener listener) {
@@ -129,12 +142,14 @@ public final class InImeEditText extends EditText {
         this.activeField = active;
         mainHandler.removeCallbacks(blinkRunnable);
         mainHandler.removeCallbacks(longPressRunnable);
+        mainHandler.removeCallbacks(hideInsertionHandleRunnable);
         if (active) {
             requestFocus();
             caretVisible = true;
             mainHandler.postDelayed(blinkRunnable, BLINK_INTERVAL_MS);
         } else {
             caretVisible = false;
+            insertionHandleVisible = false;
             collapseSelectionToEnd();
         }
         invalidate();
@@ -142,6 +157,29 @@ public final class InImeEditText extends EditText {
 
     public boolean isActiveField() {
         return activeField;
+    }
+
+    public boolean isInsertionHandleVisible() {
+        return insertionHandleVisible;
+    }
+
+    public void showInsertionHandle() {
+        if (!activeField || length() == 0 || hasTextSelection()) {
+            hideInsertionHandle();
+            return;
+        }
+        insertionHandleVisible = true;
+        mainHandler.removeCallbacks(hideInsertionHandleRunnable);
+        mainHandler.postDelayed(hideInsertionHandleRunnable, INSERTION_HANDLE_TIMEOUT_MS);
+        invalidate();
+    }
+
+    public void hideInsertionHandle() {
+        mainHandler.removeCallbacks(hideInsertionHandleRunnable);
+        if (insertionHandleVisible) {
+            insertionHandleVisible = false;
+            invalidate();
+        }
     }
 
     public boolean hasTextSelection() {
@@ -242,6 +280,7 @@ public final class InImeEditText extends EditText {
     protected void onDetachedFromWindow() {
         mainHandler.removeCallbacks(blinkRunnable);
         mainHandler.removeCallbacks(longPressRunnable);
+        mainHandler.removeCallbacks(hideInsertionHandleRunnable);
         super.onDetachedFromWindow();
     }
 
@@ -249,6 +288,8 @@ public final class InImeEditText extends EditText {
     protected void onTextChanged(CharSequence text, int start, int lengthBefore, int lengthAfter) {
         super.onTextChanged(text, start, lengthBefore, lengthAfter);
         if (activeField) {
+            // Hide the insertion drag handle the instant the user starts typing or deleting.
+            hideInsertionHandle();
             resetCaretBlink();
             notifyCursorChanged();
         }
@@ -258,6 +299,9 @@ public final class InImeEditText extends EditText {
     protected void onSelectionChanged(int selStart, int selEnd) {
         super.onSelectionChanged(selStart, selEnd);
         if (activeField) {
+            if (selStart != selEnd) {
+                hideInsertionHandle();
+            }
             resetCaretBlink();
             notifyCursorChanged();
         }
@@ -276,10 +320,15 @@ public final class InImeEditText extends EditText {
                 int hitHandle = hitTestSelectionHandle(downX, downY);
                 if (hitHandle != DRAG_NONE) {
                     dragMode = hitHandle;
-                    int s = Math.max(0, getSelectionStart());
-                    int e = Math.max(0, getSelectionEnd());
-                    dragAnchorStart = Math.min(s, e);
-                    dragAnchorEnd = Math.max(s, e);
+                    if (hitHandle == DRAG_CURSOR_HANDLE) {
+                        mainHandler.removeCallbacks(hideInsertionHandleRunnable);
+                        caretVisible = true;
+                    } else {
+                        int s = Math.max(0, getSelectionStart());
+                        int e = Math.max(0, getSelectionEnd());
+                        dragAnchorStart = Math.min(s, e);
+                        dragAnchorEnd = Math.max(s, e);
+                    }
                     disallowParentIntercept(true);
                     if (cursorListener != null) {
                         cursorListener.onFieldTapped(this);
@@ -295,6 +344,10 @@ public final class InImeEditText extends EditText {
                 return true;
             }
             case MotionEvent.ACTION_MOVE: {
+                if (dragMode == DRAG_CURSOR_HANDLE) {
+                    updateCursorHandleDrag(event.getX(), event.getY());
+                    return true;
+                }
                 if (dragMode == DRAG_START_HANDLE || dragMode == DRAG_END_HANDLE) {
                     updateHandleDrag(event.getX(), event.getY());
                     return true;
@@ -312,8 +365,12 @@ public final class InImeEditText extends EditText {
             case MotionEvent.ACTION_UP: {
                 mainHandler.removeCallbacks(longPressRunnable);
                 if (dragMode != DRAG_NONE) {
+                    boolean wasCursorHandle = dragMode == DRAG_CURSOR_HANDLE;
                     dragMode = DRAG_NONE;
                     disallowParentIntercept(false);
+                    if (wasCursorHandle) {
+                        showInsertionHandle();
+                    }
                     invalidate();
                     notifyCursorChanged();
                     return true;
@@ -329,11 +386,17 @@ public final class InImeEditText extends EditText {
                         cursorListener.onFieldTapped(this);
                     }
                     if (isDoubleTap && selectWordAtOffset(offset)) {
+                        hideInsertionHandle();
                         lastTapUpTimeMs = 0L;
                     } else {
                         Editable text = getText();
                         if (text != null) {
                             Selection.setSelection(text, offset);
+                        }
+                        if (length() > 0) {
+                            showInsertionHandle();
+                        } else {
+                            hideInsertionHandle();
                         }
                         lastTapUpTimeMs = now;
                         lastTapUpX = event.getX();
@@ -346,8 +409,12 @@ public final class InImeEditText extends EditText {
             case MotionEvent.ACTION_CANCEL: {
                 mainHandler.removeCallbacks(longPressRunnable);
                 if (dragMode != DRAG_NONE) {
+                    boolean wasCursorHandle = dragMode == DRAG_CURSOR_HANDLE;
                     dragMode = DRAG_NONE;
                     disallowParentIntercept(false);
+                    if (wasCursorHandle) {
+                        showInsertionHandle();
+                    }
                     notifyCursorChanged();
                 }
                 return true;
@@ -381,26 +448,31 @@ public final class InImeEditText extends EditText {
             drawSelectionHandles(canvas, layout, selMin, selMax);
             return;
         }
-        if (!caretVisible) {
-            return;
-        }
         int offset = rawEnd >= 0 ? Math.min(rawEnd, len) : len;
         int line = layout.getLineForOffset(offset);
-        float x = getTotalPaddingLeft() + layout.getPrimaryHorizontal(offset) - getScrollX();
-        float top = getTotalPaddingTop() + layout.getLineTop(line) + 2f;
-        float bottom = getTotalPaddingTop() + layout.getLineBottom(line) - 2f;
+        float anchorX = computeOffsetX(layout, line, offset, false);
+        float spacingBottom = (line < layout.getLineCount() - 1) ? layout.getSpacingAdd() : 0f;
+        float top = getTotalPaddingTop() + layout.getLineTop(line) + 2f - getScrollY();
+        float bottom = getTotalPaddingTop() + layout.getLineBottom(line) - spacingBottom - 2f
+                - getScrollY();
         if (bottom <= top) {
             bottom = top + getTextSize();
         }
-        float left = Math.max(getTotalPaddingLeft(), x);
-        canvas.drawRoundRect(
-                left,
-                top,
-                left + caretWidthPx,
-                bottom,
-                caretWidthPx * 0.5f,
-                caretWidthPx * 0.5f,
-                caretPaint);
+        boolean showSolidCaret = dragMode == DRAG_CURSOR_HANDLE || insertionHandleVisible;
+        if (caretVisible || showSolidCaret) {
+            float left = Math.max(getTotalPaddingLeft(), anchorX);
+            canvas.drawRoundRect(
+                    left,
+                    top,
+                    left + caretWidthPx,
+                    bottom,
+                    caretWidthPx * 0.5f,
+                    caretWidthPx * 0.5f,
+                    caretPaint);
+        }
+        if (insertionHandleVisible && len > 0) {
+            drawInsertionHandle(canvas, anchorX, bottom + 2f);
+        }
     }
 
     private void performLongPressWordSelection() {
@@ -435,6 +507,16 @@ public final class InImeEditText extends EditText {
         }
         Selection.setSelection(text, bounds[0], bounds[1]);
         return true;
+    }
+
+    private void updateCursorHandleDrag(float x, float y) {
+        Editable text = getText();
+        if (text == null || text.length() == 0) {
+            return;
+        }
+        int offset = safeOffsetForPosition(x, y - handleDragLiftPx);
+        Selection.setSelection(text, offset);
+        invalidate();
     }
 
     private void updateHandleDrag(float x, float y) {
@@ -486,29 +568,43 @@ public final class InImeEditText extends EditText {
     }
 
     private int hitTestSelectionHandle(float touchX, float touchY) {
-        if (!activeField || !hasTextSelection()) {
+        if (!activeField) {
             return DRAG_NONE;
         }
         Layout layout = getLayout();
-        if (layout == null) {
-            return DRAG_NONE;
-        }
         int len = length();
-        int selMin = Math.max(0, Math.min(Math.min(getSelectionStart(), getSelectionEnd()), len));
-        int selMax = Math.max(selMin, Math.min(Math.max(getSelectionStart(), getSelectionEnd()), len));
-        if (selMin >= selMax) {
+        if (layout == null || len == 0) {
             return DRAG_NONE;
         }
-
-        float[] startPos = computeHandleCenter(layout, selMin, true);
-        float[] endPos = computeHandleCenter(layout, selMax, false);
-        double distStart = Math.hypot(touchX - startPos[0], touchY - startPos[1]);
-        double distEnd = Math.hypot(touchX - endPos[0], touchY - endPos[1]);
-        if (distStart <= handleHitRadiusPx && distStart <= distEnd) {
-            return DRAG_START_HANDLE;
+        if (hasTextSelection()) {
+            int selMin = Math.max(0, Math.min(Math.min(getSelectionStart(), getSelectionEnd()), len));
+            int selMax = Math.max(selMin, Math.min(Math.max(getSelectionStart(), getSelectionEnd()), len));
+            if (selMin >= selMax) {
+                return DRAG_NONE;
+            }
+            float[] startPos = computeHandleCenter(layout, selMin, true);
+            float[] endPos = computeHandleCenter(layout, selMax, false);
+            double distStart = Math.hypot(touchX - startPos[0], touchY - startPos[1]);
+            double distEnd = Math.hypot(touchX - endPos[0], touchY - endPos[1]);
+            if (distStart <= handleHitRadiusPx && distStart <= distEnd) {
+                return DRAG_START_HANDLE;
+            }
+            if (distEnd <= handleHitRadiusPx) {
+                return DRAG_END_HANDLE;
+            }
+            return DRAG_NONE;
         }
-        if (distEnd <= handleHitRadiusPx) {
-            return DRAG_END_HANDLE;
+        if (insertionHandleVisible) {
+            int offset = Math.max(0, Math.min(getSelectionEnd(), len));
+            int line = layout.getLineForOffset(offset);
+            float anchorX = computeOffsetX(layout, line, offset, false);
+            float spacingBottom = (line < layout.getLineCount() - 1) ? layout.getSpacingAdd() : 0f;
+            float lineBottom = getTotalPaddingTop() + layout.getLineBottom(line) - spacingBottom
+                    - getScrollY();
+            float cy = lineBottom + handleRadiusPx * 1.35f;
+            if (Math.hypot(touchX - anchorX, touchY - cy) <= handleHitRadiusPx) {
+                return DRAG_CURSOR_HANDLE;
+            }
         }
         return DRAG_NONE;
     }
@@ -568,6 +664,20 @@ public final class InImeEditText extends EditText {
     private void drawSelectionHandles(Canvas canvas, Layout layout, int selMin, int selMax) {
         drawSingleHandle(canvas, layout, selMin, true);
         drawSingleHandle(canvas, layout, selMax, false);
+    }
+
+    /** Draws a centered Material 3 teardrop insertion handle directly below the blinking caret. */
+    private void drawInsertionHandle(Canvas canvas, float anchorX, float lineBottom) {
+        float r = handleRadiusPx;
+        float cx = anchorX + caretWidthPx * 0.5f;
+        float cy = lineBottom + r * 1.35f;
+        canvas.drawCircle(cx, cy, r, handlePaint);
+        handlePath.reset();
+        handlePath.moveTo(cx, lineBottom);
+        handlePath.lineTo(cx - r * 0.72f, cy - r * 0.68f);
+        handlePath.lineTo(cx + r * 0.72f, cy - r * 0.68f);
+        handlePath.close();
+        canvas.drawPath(handlePath, handlePaint);
     }
 
     private void drawSingleHandle(Canvas canvas, Layout layout, int offset, boolean isStart) {

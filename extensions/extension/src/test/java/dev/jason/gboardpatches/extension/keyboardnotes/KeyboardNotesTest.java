@@ -301,6 +301,17 @@ public final class KeyboardNotesTest {
 
         field.collapseSelectionToEnd();
         assertFalse(field.hasTextSelection());
+
+        // Single insertion cursor handle shows on demand, hides on typing or selecting text.
+        field.showInsertionHandle();
+        assertTrue(field.isInsertionHandleVisible());
+        field.getText().append("!");
+        assertFalse(field.isInsertionHandleVisible());
+
+        field.showInsertionHandle();
+        assertTrue(field.isInsertionHandleVisible());
+        field.setSelection(0, 5);
+        assertFalse(field.isInsertionHandleVisible());
     }
 
     @Test

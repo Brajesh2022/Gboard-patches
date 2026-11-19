@@ -169,12 +169,16 @@ final class GboardInImeNoteSheet {
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
+            content.setClipChildren(false);
+            content.setClipToPadding(false);
             content.setPadding(dp(8), dp(6), dp(8), dp(8));
 
             // Compact header: [⌄ Notes menu] [Title inline] [Import*] [Copy] [Delete*] [Done]
             LinearLayout topBar = new LinearLayout(context);
             topBar.setOrientation(LinearLayout.HORIZONTAL);
             topBar.setGravity(Gravity.CENTER_VERTICAL);
+            topBar.setClipChildren(false);
+            topBar.setClipToPadding(false);
             topBar.setPadding(dp(2), dp(2), dp(6), dp(2));
 
             topBar.addView(buildIconButton(
