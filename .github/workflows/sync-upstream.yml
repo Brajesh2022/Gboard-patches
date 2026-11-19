@@ -1,0 +1,159 @@
+name: Sync Upstream Gboard-patches
+
+on:
+  schedule:
+    # Runs daily at 04:00 UTC (09:30 IST)
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+jobs:
+  sync-upstream:
+    name: Sync Upstream & Auto-Merge PR
+    permissions:
+      contents: write
+      pull-requests: write
+      packages: read
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Cache Gradle
+        uses: burrunan/gradle-cache-action@v3
+
+      - name: Fetch upstream jasonwu1994/Gboard-patches
+        id: check
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git remote add upstream https://github.com/jasonwu1994/Gboard-patches.git || git remote set-url upstream https://github.com/jasonwu1994/Gboard-patches.git
+          git fetch upstream main
+
+          UPSTREAM_SHA=$(git rev-parse --short upstream/main)
+          echo "upstream_sha=$UPSTREAM_SHA" >> "$GITHUB_OUTPUT"
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "needs_sync=false" >> "$GITHUB_OUTPUT"
+            echo "Already up to date with upstream/main ($UPSTREAM_SHA)."
+            exit 0
+          fi
+
+          echo "needs_sync=true" >> "$GITHUB_OUTPUT"
+          COMMIT_COUNT=$(git rev-list --count HEAD..upstream/main)
+          echo "commit_count=$COMMIT_COUNT" >> "$GITHUB_OUTPUT"
+          echo "Found $COMMIT_COUNT new upstream commit(s) up to $UPSTREAM_SHA."
+
+      - name: Attempt merge & push sync branch
+        id: merge
+        if: steps.check.outputs.needs_sync == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SYNC_BRANCH="sync/upstream-main"
+          UPSTREAM_SHA="${{ steps.check.outputs.upstream_sha }}"
+          COMMIT_COUNT="${{ steps.check.outputs.commit_count }}"
+
+          git checkout -B "$SYNC_BRANCH" main
+
+          if git merge --no-edit -m "chore(sync): merge upstream jasonwu1994/Gboard-patches ($UPSTREAM_SHA)" upstream/main; then
+            echo "conflict=false" >> "$GITHUB_OUTPUT"
+            git push --force origin "$SYNC_BRANCH"
+          else
+            echo "conflict=true" >> "$GITHUB_OUTPUT"
+            CONFLICTS=$(git diff --name-only --diff-filter=U | tr '\n' ',' | sed 's/,$//')
+            echo "conflicted_files=$CONFLICTS" >> "$GITHUB_OUTPUT"
+            git merge --abort
+            # Push upstream/main directly onto sync branch so GitHub displays the conflicted PR diff cleanly.
+            git checkout -B "$SYNC_BRANCH" upstream/main
+            git push --force origin "$SYNC_BRANCH"
+          fi
+
+      - name: Create or update Pull Request
+        id: pr
+        if: steps.check.outputs.needs_sync == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SYNC_BRANCH="sync/upstream-main"
+          UPSTREAM_SHA="${{ steps.check.outputs.upstream_sha }}"
+          COMMIT_COUNT="${{ steps.check.outputs.commit_count }}"
+          CONFLICT="${{ steps.merge.outputs.conflict }}"
+          CONFLICT_FILES="${{ steps.merge.outputs.conflicted_files }}"
+
+          EXISTING_PR=$(gh pr list --head "$SYNC_BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+
+          if [ "$CONFLICT" = "true" ]; then
+            TITLE="chore(sync): upstream update ($UPSTREAM_SHA) [CONFLICT]"
+            BODY=$(printf '%s\n' \
+              "Automated daily sync detected **$COMMIT_COUNT** new commit(s) from \`jasonwu1994/Gboard-patches@main\` (\`$UPSTREAM_SHA\`), but merging hit a conflict and **was NOT auto-merged**." \
+              "" \
+              "### Conflicting files" \
+              "\`$CONFLICT_FILES\`" \
+              "" \
+              "### How to resolve locally" \
+              "\`\`\`bash" \
+              "git fetch origin" \
+              "git remote add upstream https://github.com/jasonwu1994/Gboard-patches.git || true" \
+              "git fetch upstream main" \
+              "git checkout main && git merge upstream/main" \
+              "\`\`\`")
+          else
+            TITLE="chore(sync): merge upstream update ($UPSTREAM_SHA)"
+            BODY="Automated daily sync of **$COMMIT_COUNT** new commit(s) from \`jasonwu1994/Gboard-patches@main\` (\`$UPSTREAM_SHA\`). Merge had zero conflicts; running tests & MPP build before auto-merge."
+          fi
+
+          if [ -z "$EXISTING_PR" ]; then
+            PR_URL=$(gh pr create --base main --head "$SYNC_BRANCH" --title "$TITLE" --body "$BODY")
+            PR_NUMBER=$(gh pr view "$PR_URL" --json number --jq '.number')
+          else
+            PR_NUMBER="$EXISTING_PR"
+            gh pr edit "$PR_NUMBER" --title "$TITLE" --body "$BODY"
+          fi
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+
+      - name: Verify tests & build MPP on clean merge
+        id: verify
+        if: steps.check.outputs.needs_sync == 'true' && steps.merge.outputs.conflict == 'false'
+        env:
+          GITHUB_ACTOR: ${{ github.actor }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          chmod +x ./gradlew
+          ./gradlew :extensions:extension:testDebugUnitTest :patches:test :patches:buildAndroid
+
+      - name: Upload synced MPP Artifact
+        if: steps.check.outputs.needs_sync == 'true' && steps.merge.outputs.conflict == 'false' && steps.verify.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: gboard-custom-ai-patches-mpp
+          path: patches/build/libs/patches-*.mpp
+          if-no-files-found: error
+
+      - name: Auto-merge PR when clean & tests pass
+        if: steps.check.outputs.needs_sync == 'true' && steps.merge.outputs.conflict == 'false' && steps.verify.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PR_NUMBER="${{ steps.pr.outputs.pr_number }}"
+          gh pr merge "$PR_NUMBER" --merge --delete-branch
+          echo "Auto-merged PR #$PR_NUMBER cleanly into main!"
+
+      - name: Comment if tests failed after clean git merge
+        if: steps.check.outputs.needs_sync == 'true' && steps.merge.outputs.conflict == 'false' && steps.verify.outcome == 'failure'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PR_NUMBER="${{ steps.pr.outputs.pr_number }}"
+          gh pr comment "$PR_NUMBER" --body "Git merge succeeded without conflicts, **but Gradle tests/build failed** (for example, upstream updated Gboard version bindings or snapshot tests). Leaving PR open for manual review."
+          exit 1
