@@ -204,7 +204,7 @@ final class NotesIcons {
 
         private void drawDelete(Canvas canvas) {
             strokePaint.setStrokeWidth(1.75f);
-            canvas.drawLine(5.5f, 7f, 18.5f, 7f);
+            canvas.drawLine(5.5f, 7f, 18.5f, 7f, strokePaint);
             path.reset();
             path.moveTo(9.5f, 7f);
             path.lineTo(9.5f, 5.2f);
