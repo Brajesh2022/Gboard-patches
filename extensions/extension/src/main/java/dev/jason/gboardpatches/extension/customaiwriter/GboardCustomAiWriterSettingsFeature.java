@@ -233,6 +233,25 @@ public final class GboardCustomAiWriterSettingsFeature
                 value -> GboardCustomAiWriterSettings.setShowCollectiveButton(owner, value))
                 .setRestartRequired(GboardCustomAiWriterSettings.KEY_SHOW_COLLECTIVE_BUTTON));
 
+        behaviorRows.add(new GboardPatchesSettingsContract.SwitchRow(
+                text(R.string.gboard_custom_ai_vocabulary_button_title),
+                text(R.string.gboard_custom_ai_vocabulary_button_summary),
+                enabled,
+                snap.showVocabularyButton,
+                value -> GboardCustomAiWriterSettings.setShowVocabularyButton(owner, value))
+                .setRestartRequired(GboardCustomAiWriterSettings.KEY_SHOW_VOCABULARY_BUTTON));
+
+        boolean vocabCustomized = !GboardCustomAiWriterSettings.DEFAULT_VOCABULARY_PROMPT
+                .equals(snap.vocabularyPrompt);
+        behaviorRows.add(new GboardPatchesSettingsContract.SelectorRow(
+                text(R.string.gboard_custom_ai_vocabulary_prompt_title),
+                text(R.string.gboard_custom_ai_vocabulary_prompt_summary),
+                vocabCustomized
+                        ? text(R.string.gboard_custom_ai_vocabulary_prompt_customized)
+                        : text(R.string.gboard_custom_ai_vocabulary_prompt_default),
+                enabled,
+                () -> openVocabularyPromptEditor(host, owner, snap.vocabularyPrompt)));
+
         String feedbackLabel = GboardCustomAiWriterSettings.FEEDBACK_SILENT.equals(
                 snap.noChangeFeedbackMode)
                 ? text(R.string.gboard_custom_ai_feedback_silent)
@@ -465,6 +484,26 @@ public final class GboardCustomAiWriterSettingsFeature
                 GboardPatchesSettingsContract.refresh(host);
             });
         });
+    }
+
+    private void openVocabularyPromptEditor(GboardPatchesSettingsContract.FeatureHost host,
+            Context owner, String currentPrompt) {
+        if (!(owner instanceof Activity activity)) {
+            return;
+        }
+        GboardPatchesSettingsContract.showManagedDialog(host, onDismiss ->
+                CustomAiPromptEditorDialog.showVocabularyPromptDialog(
+                        activity,
+                        currentPrompt,
+                        edited -> {
+                            GboardCustomAiWriterSettings.setVocabularyPrompt(owner, edited);
+                            GboardPatchesSettingsContract.refresh(host);
+                        },
+                        () -> {
+                            GboardCustomAiWriterSettings.resetVocabularyPromptToDefault(owner);
+                            GboardPatchesSettingsContract.refresh(host);
+                        },
+                        onDismiss));
     }
 
     private void openPromptEditor(GboardPatchesSettingsContract.FeatureHost host, Context owner,

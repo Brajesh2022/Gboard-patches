@@ -4,17 +4,19 @@ import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.patch.bytecodePatch
 import app.morphe.patcher.util.proxy.mutableTypes.MutableMethod
 import dev.jason.gboardpatches.patches.gboard.features.editingaccesspoints.GboardEditingAccessPointsTargets
+import dev.jason.gboardpatches.patches.gboard.features.keyboardnotes.installInputServiceReturnWrapper
 import dev.jason.gboardpatches.patches.gboard.shared.applyVoidExitLifecycleDelegate
 import dev.jason.gboardpatches.patches.gboard.shared.findMutableMethodOrThrow
 import dev.jason.gboardpatches.patches.gboard.shared.gboardPatchesExtensionCarrierPatch
 import dev.jason.gboardpatches.patches.gboard.shared.isMethodReference
+import dev.jason.gboardpatches.patches.gboard.shared.mutableClass
 import dev.jason.gboardpatches.patches.gboard.shared.runtimeabi.RuntimeAbiCatalog
 import dev.jason.gboardpatches.patches.gboard.shared.runtimeabi.RuntimeCallEmitter
 import dev.jason.gboardpatches.patches.gboard.shared.runtimeabi.RuntimeCallId
 import dev.jason.gboardpatches.patches.shared.Constants.COMPATIBILITY_GBOARD
 
 internal val gboardCustomAiWriterLifecyclePatch = bytecodePatch(
-    description = "接入 Custom AI Writing Tools input session lifecycle。",
+    description = "接入 Custom AI Writing Tools input session lifecycle 與 in-IME Vocabulary 路由。",
 ) {
     compatibleWith(COMPATIBILITY_GBOARD)
     dependsOn(gboardPatchesExtensionCarrierPatch)
@@ -24,10 +26,24 @@ internal val gboardCustomAiWriterLifecyclePatch = bytecodePatch(
         GboardEditingAccessPointsTargets.resetMethods.forEach { target ->
             findMutableMethodOrThrow(target).applyCustomAiWriterSessionReset()
         }
-        findMutableMethodOrThrow(GboardEditingAccessPointsTargets.startView)
-            .applyVoidExitLifecycleDelegate(
-                RuntimeCallId.CUSTOM_AI_WRITER_START, "p0 .. p0",
-            )
+        val startViewMethod = findMutableMethodOrThrow(GboardEditingAccessPointsTargets.startView)
+        startViewMethod.applyVoidExitLifecycleDelegate(
+            RuntimeCallId.CUSTOM_AI_WRITER_START, "p0 .. p0",
+        )
+
+        val imeClass = mutableClass(startViewMethod.definingClass)
+        imeClass.installInputServiceReturnWrapper(
+            methodName = "getCurrentInputConnection",
+            returnType = "Landroid/view/inputmethod/InputConnection;",
+            stockHelperName = "morpheNotesStockInputConnection",
+            wrapperCall = RuntimeCallId.KEYBOARD_NOTES_WRAP_INPUT_CONNECTION,
+        )
+        imeClass.installInputServiceReturnWrapper(
+            methodName = "getCurrentInputEditorInfo",
+            returnType = "Landroid/view/inputmethod/EditorInfo;",
+            stockHelperName = "morpheNotesStockEditorInfo",
+            wrapperCall = RuntimeCallId.KEYBOARD_NOTES_WRAP_EDITOR_INFO,
+        )
     }
 }
 

@@ -63,7 +63,7 @@ internal fun MutableMethod.applyKeyboardNotesSessionReset() {
     addInstructions(0, RuntimeCallEmitter.invoke(call, ""))
 }
 
-private fun MutableClass.installInputServiceReturnWrapper(
+internal fun MutableClass.installInputServiceReturnWrapper(
     methodName: String,
     returnType: String,
     stockHelperName: String,

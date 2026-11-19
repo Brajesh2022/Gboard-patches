@@ -17,6 +17,7 @@ public final class GboardCustomAiWriterAccessPointContribution {
     public static final GboardCustomAiWriterAccessPointContribution INSTANCE =
             new GboardCustomAiWriterAccessPointContribution();
     public static final String COLLECTIVE_TOKEN = "gboard_patches_custom_ai_menu";
+    public static final String VOCABULARY_TOKEN = "gboard_patches_ai_vocabulary";
 
     private static volatile Handles handles;
 
@@ -42,6 +43,9 @@ public final class GboardCustomAiWriterAccessPointContribution {
             }
             if (settings.showCollectiveButton && !result.contains(COLLECTIVE_TOKEN)) {
                 result.add(COLLECTIVE_TOKEN);
+            }
+            if (settings.showVocabularyButton && !result.contains(VOCABULARY_TOKEN)) {
+                result.add(VOCABULARY_TOKEN);
             }
             for (CustomAiPrompt prompt : settings.toolbarMenuPrompts()) {
                 String token = prompt.accessPointToken();
@@ -79,6 +83,18 @@ public final class GboardCustomAiWriterAccessPointContribution {
                         sparkleId,
                         "AI Writer",
                         GboardCustomAiWriterRuntime::onCollectiveButtonClicked);
+            }
+        }
+        if (settings.showVocabularyButton) {
+            int vocabId = CustomAiIconCatalog.resolveDrawableId(
+                    context, CustomAiIconCatalog.ICON_VOCABULARY);
+            if (vocabId != 0) {
+                binding.register(
+                        controller,
+                        VOCABULARY_TOKEN,
+                        vocabId,
+                        "Vocabulary",
+                        GboardCustomAiWriterRuntime::onVocabularyButtonClicked);
             }
         }
         for (CustomAiPrompt prompt : settings.toolbarMenuPrompts()) {

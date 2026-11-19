@@ -86,6 +86,52 @@ public final class GeminiApiClient {
         }
     }
 
+    public static final class VocabularyItem {
+        public final String word;
+        public final String description;
+
+        public VocabularyItem(String word, String description) {
+            this.word = word == null ? "" : word.trim();
+            this.description = description == null ? "" : description.trim();
+        }
+
+        public boolean hasDescription() {
+            return !description.isEmpty();
+        }
+    }
+
+    public static final class VocabularyResult {
+        public final boolean success;
+        public final List<VocabularyItem> items;
+        public final ErrorKind errorKind;
+        public final String errorMessage;
+        public final long latencyMs;
+
+        private VocabularyResult(
+                boolean success,
+                List<VocabularyItem> items,
+                ErrorKind errorKind,
+                String errorMessage,
+                long latencyMs) {
+            this.success = success;
+            this.items = items == null
+                    ? Collections.<VocabularyItem>emptyList()
+                    : Collections.unmodifiableList(items);
+            this.errorKind = errorKind;
+            this.errorMessage = errorMessage == null ? "" : errorMessage;
+            this.latencyMs = latencyMs;
+        }
+
+        public static VocabularyResult ok(List<VocabularyItem> items, long latencyMs) {
+            return new VocabularyResult(true, items, ErrorKind.NONE, "", latencyMs);
+        }
+
+        public static VocabularyResult error(ErrorKind kind, String message, long latencyMs) {
+            return new VocabularyResult(
+                    false, Collections.<VocabularyItem>emptyList(), kind, message, latencyMs);
+        }
+    }
+
     public static final class ModelsResult {
         public final boolean success;
         public final List<String> models;
@@ -314,6 +360,467 @@ public final class GeminiApiClient {
             return mapHttpError(response.statusCode, response.body, latencyMs);
         }
         return parseOpenAiResponse(response.body, text, prompt, latencyMs);
+    }
+
+    private static final int MAX_VOCABULARY_ITEMS = 8;
+
+    public VocabularyResult searchVocabulary(
+            AiProviderCatalog.ProviderSpec provider,
+            String baseUrl,
+            String apiKey,
+            String model,
+            String customSystemPrompt,
+            String query,
+            String thinkingMode,
+            CancellationHandle cancellation) {
+        long startNs = System.nanoTime();
+        AiProviderCatalog.ProviderSpec spec = provider != null
+                ? provider : AiProviderCatalog.resolve(AiProviderCatalog.PROVIDER_GEMINI);
+        String trimmedKey = apiKey == null ? "" : apiKey.trim();
+        if (spec.requiresApiKey && trimmedKey.isEmpty()) {
+            return VocabularyResult.error(
+                    ErrorKind.MISSING_KEY,
+                    "Add " + spec.displayName + " API key in Settings",
+                    0L);
+        }
+        String effectiveBase = AiProviderCatalog.normalizeBaseUrl(
+                baseUrl == null || baseUrl.trim().isEmpty() ? spec.defaultBaseUrl : baseUrl);
+        if (effectiveBase.isEmpty()) {
+            return VocabularyResult.error(
+                    ErrorKind.MISSING_URL,
+                    "Set custom endpoint URL in Settings",
+                    0L);
+        }
+        String safeModel = GboardCustomAiWriterSettings.normalizeModel(model, spec.defaultModel);
+        String trimmedQuery = query == null ? "" : query.trim();
+        if (trimmedQuery.isEmpty()) {
+            return VocabularyResult.error(ErrorKind.API_ERROR, "Enter a word or description", 0L);
+        }
+        if (cancellation != null && cancellation.isCancelled()) {
+            return VocabularyResult.error(ErrorKind.CANCELLED, "Cancelled", 0L);
+        }
+        String effectivePrompt =
+                GboardCustomAiWriterSettings.normalizeVocabularyPrompt(customSystemPrompt);
+
+        try {
+            if (spec.isGemini()) {
+                return searchVocabularyGeminiNative(
+                        effectiveBase, trimmedKey, safeModel, effectivePrompt, trimmedQuery,
+                        thinkingMode, cancellation, startNs);
+            }
+            return searchVocabularyOpenAiCompat(
+                    spec, effectiveBase, trimmedKey, safeModel, effectivePrompt, trimmedQuery,
+                    cancellation, startNs);
+        } catch (SocketTimeoutException timeout) {
+            return VocabularyResult.error(
+                    ErrorKind.TIMEOUT, "Request timed out", elapsedMs(startNs));
+        } catch (UnknownHostException offline) {
+            return VocabularyResult.error(
+                    ErrorKind.OFFLINE, "No internet connection", elapsedMs(startNs));
+        } catch (IOException io) {
+            if (cancellation != null && cancellation.isCancelled()) {
+                return VocabularyResult.error(
+                        ErrorKind.CANCELLED, "Cancelled", elapsedMs(startNs));
+            }
+            String message = io.getMessage();
+            return VocabularyResult.error(
+                    ErrorKind.OFFLINE,
+                    message == null || message.trim().isEmpty() ? "Network error" : message,
+                    elapsedMs(startNs));
+        } catch (Throwable failure) {
+            return VocabularyResult.error(
+                    ErrorKind.API_ERROR, "Unexpected response error", elapsedMs(startNs));
+        }
+    }
+
+    private VocabularyResult searchVocabularyGeminiNative(
+            String baseUrl,
+            String apiKey,
+            String safeModel,
+            String systemPrompt,
+            String query,
+            String thinkingMode,
+            CancellationHandle cancellation,
+            long startNs) throws IOException, JSONException {
+        boolean includeThinkingBudget = shouldDisableThinking(safeModel, thinkingMode);
+        String endpoint = (baseUrl.isEmpty() ? GEMINI_BASE_URL : baseUrl)
+                + "/models/" + safeModel + ":generateContent";
+        Map<String, String> headers = geminiHeaders(apiKey);
+
+        String requestBody = buildVocabularyGeminiPayload(
+                systemPrompt, query, includeThinkingBudget);
+        HttpResponse response = transport.postJson(endpoint, headers, requestBody, cancellation);
+
+        if (response.statusCode == 400 && includeThinkingBudget
+                && response.body.toLowerCase(Locale.ROOT).contains("thinking")) {
+            String fallbackBody = buildVocabularyGeminiPayload(systemPrompt, query, false);
+            response = transport.postJson(endpoint, headers, fallbackBody, cancellation);
+        }
+
+        long latencyMs = elapsedMs(startNs);
+        if (cancellation != null && cancellation.isCancelled()) {
+            return VocabularyResult.error(ErrorKind.CANCELLED, "Cancelled", latencyMs);
+        }
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+            GenerationResult err = mapHttpError(response.statusCode, response.body, latencyMs);
+            return VocabularyResult.error(err.errorKind, err.errorMessage, latencyMs);
+        }
+        return parseVocabularyGeminiResponse(response.body, latencyMs);
+    }
+
+    private VocabularyResult searchVocabularyOpenAiCompat(
+            AiProviderCatalog.ProviderSpec spec,
+            String baseUrl,
+            String apiKey,
+            String safeModel,
+            String systemPrompt,
+            String query,
+            CancellationHandle cancellation,
+            long startNs) throws IOException, JSONException {
+        String endpoint = baseUrl + "/chat/completions";
+        Map<String, String> headers = openAiHeaders(spec, apiKey);
+
+        String requestBody = buildVocabularyOpenAiPayload(safeModel, systemPrompt, query, true);
+        HttpResponse response = transport.postJson(endpoint, headers, requestBody, cancellation);
+
+        if ((response.statusCode == 400 || response.statusCode == 422)
+                && isResponseFormatRejection(response.body)) {
+            String fallbackBody = buildVocabularyOpenAiPayload(
+                    safeModel, systemPrompt, query, false);
+            response = transport.postJson(endpoint, headers, fallbackBody, cancellation);
+        }
+
+        long latencyMs = elapsedMs(startNs);
+        if (cancellation != null && cancellation.isCancelled()) {
+            return VocabularyResult.error(ErrorKind.CANCELLED, "Cancelled", latencyMs);
+        }
+        if (response.statusCode < 200 || response.statusCode >= 300) {
+            GenerationResult err = mapHttpError(response.statusCode, response.body, latencyMs);
+            return VocabularyResult.error(err.errorKind, err.errorMessage, latencyMs);
+        }
+        return parseVocabularyOpenAiResponse(response.body, latencyMs);
+    }
+
+    static String buildVocabularyGeminiPayload(
+            String customSystemPrompt,
+            String query,
+            boolean disableThinking) throws JSONException {
+        JSONObject root = new JSONObject();
+
+        JSONObject systemInstruction = new JSONObject();
+        JSONArray systemParts = new JSONArray();
+        JSONObject systemText = new JSONObject();
+        systemText.put("text", buildVocabularySystemPrompt(customSystemPrompt));
+        systemParts.put(systemText);
+        systemInstruction.put("parts", systemParts);
+        root.put("system_instruction", systemInstruction);
+
+        JSONArray contents = new JSONArray();
+        JSONObject userContent = new JSONObject();
+        userContent.put("role", "user");
+        JSONArray userParts = new JSONArray();
+        JSONObject userText = new JSONObject();
+        userText.put("text", query);
+        userParts.put(userText);
+        userContent.put("parts", userParts);
+        contents.put(userContent);
+        root.put("contents", contents);
+
+        JSONObject generationConfig = new JSONObject();
+        generationConfig.put("temperature", 0.35);
+        generationConfig.put("responseMimeType", "application/json");
+        generationConfig.put("responseSchema", buildVocabularyResponseSchema());
+        if (disableThinking) {
+            JSONObject thinkingConfig = new JSONObject();
+            thinkingConfig.put("thinkingBudget", 0);
+            generationConfig.put("thinkingConfig", thinkingConfig);
+        }
+        root.put("generationConfig", generationConfig);
+        return root.toString();
+    }
+
+    static String buildVocabularyOpenAiPayload(
+            String model,
+            String customSystemPrompt,
+            String query,
+            boolean includeJsonFormat) throws JSONException {
+        JSONObject root = new JSONObject();
+        root.put("model", model);
+        root.put("stream", false);
+        root.put("temperature", 0.35);
+
+        JSONArray messages = new JSONArray();
+        JSONObject sys = new JSONObject();
+        sys.put("role", "system");
+        sys.put("content", buildVocabularySystemPrompt(customSystemPrompt));
+        messages.put(sys);
+
+        JSONObject usr = new JSONObject();
+        usr.put("role", "user");
+        usr.put("content", query);
+        messages.put(usr);
+        root.put("messages", messages);
+
+        if (includeJsonFormat) {
+            JSONObject format = new JSONObject();
+            format.put("type", "json_object");
+            root.put("response_format", format);
+        }
+        return root.toString();
+    }
+
+    private static String buildVocabularySystemPrompt(String customSystemPrompt) {
+        StringBuilder builder = new StringBuilder();
+        builder.append(GboardCustomAiWriterSettings.normalizeVocabularyPrompt(customSystemPrompt))
+                .append("\n\n");
+        builder.append("Output rules:\n");
+        builder.append("- Respond ONLY with a valid JSON object matching: ")
+                .append("{\"items\": [{\"word\": string, \"description\": string}]}.\n");
+        builder.append("- \"word\" must contain ONLY the clean ready-to-insert word or short phrase ")
+                .append("(no numbering, quotes, bullet symbols, or extra labels).\n");
+        builder.append("- \"description\" is optional: provide a concise 1-line meaning or nuance ")
+                .append("only if helpful, otherwise use an empty string \"\".\n");
+        builder.append("- Return 1 to 6 distinct items ranked best-first.");
+        return builder.toString();
+    }
+
+    private static JSONObject buildVocabularyResponseSchema() throws JSONException {
+        JSONObject schema = new JSONObject();
+        schema.put("type", "OBJECT");
+
+        JSONObject wordProp = new JSONObject();
+        wordProp.put("type", "STRING");
+        JSONObject descProp = new JSONObject();
+        descProp.put("type", "STRING");
+
+        JSONObject itemProps = new JSONObject();
+        itemProps.put("word", wordProp);
+        itemProps.put("description", descProp);
+
+        JSONObject itemSchema = new JSONObject();
+        itemSchema.put("type", "OBJECT");
+        itemSchema.put("properties", itemProps);
+        JSONArray itemRequired = new JSONArray();
+        itemRequired.put("word");
+        itemSchema.put("required", itemRequired);
+
+        JSONObject itemsArray = new JSONObject();
+        itemsArray.put("type", "ARRAY");
+        itemsArray.put("items", itemSchema);
+
+        JSONObject rootProps = new JSONObject();
+        rootProps.put("items", itemsArray);
+        schema.put("properties", rootProps);
+        JSONArray rootRequired = new JSONArray();
+        rootRequired.put("items");
+        schema.put("required", rootRequired);
+        return schema;
+    }
+
+    static VocabularyResult parseVocabularyGeminiResponse(String responseBody, long latencyMs) {
+        try {
+            JSONObject root = new JSONObject(responseBody);
+            JSONObject promptFeedback = root.optJSONObject("promptFeedback");
+            if (promptFeedback != null && !promptFeedback.optString("blockReason", "").isEmpty()) {
+                return VocabularyResult.error(
+                        ErrorKind.SAFETY_BLOCKED, "Blocked by safety filter", latencyMs);
+            }
+            JSONArray candidates = root.optJSONArray("candidates");
+            if (candidates == null || candidates.length() == 0) {
+                return VocabularyResult.error(
+                        ErrorKind.API_ERROR, "No response from model", latencyMs);
+            }
+            JSONObject firstCandidate = candidates.optJSONObject(0);
+            if (firstCandidate == null) {
+                return VocabularyResult.error(
+                        ErrorKind.API_ERROR, "No response from model", latencyMs);
+            }
+            String finishReason = firstCandidate.optString("finishReason", "");
+            if ("SAFETY".equalsIgnoreCase(finishReason)
+                    || "RECITATION".equalsIgnoreCase(finishReason)) {
+                return VocabularyResult.error(
+                        ErrorKind.SAFETY_BLOCKED, "Blocked by safety filter", latencyMs);
+            }
+            String rawText = extractCandidateText(firstCandidate);
+            if (rawText.isEmpty()) {
+                return VocabularyResult.error(
+                        ErrorKind.API_ERROR, "Empty response from model", latencyMs);
+            }
+            return parseVocabularyStructuredOutput(rawText, latencyMs);
+        } catch (JSONException malformed) {
+            return VocabularyResult.error(ErrorKind.API_ERROR, "Malformed response", latencyMs);
+        }
+    }
+
+    static VocabularyResult parseVocabularyOpenAiResponse(String responseBody, long latencyMs) {
+        try {
+            JSONObject root = new JSONObject(responseBody);
+            JSONArray choices = root.optJSONArray("choices");
+            if (choices == null || choices.length() == 0) {
+                return VocabularyResult.error(
+                        ErrorKind.API_ERROR, "No response from model", latencyMs);
+            }
+            JSONObject first = choices.optJSONObject(0);
+            if (first == null) {
+                return VocabularyResult.error(
+                        ErrorKind.API_ERROR, "No response from model", latencyMs);
+            }
+            String finishReason = first.optString("finish_reason", "");
+            if ("content_filter".equalsIgnoreCase(finishReason)) {
+                return VocabularyResult.error(
+                        ErrorKind.SAFETY_BLOCKED, "Blocked by safety filter", latencyMs);
+            }
+            JSONObject message = first.optJSONObject("message");
+            String rawText = "";
+            if (message != null) {
+                Object contentObj = message.opt("content");
+                if (contentObj instanceof String s) {
+                    rawText = s;
+                } else if (contentObj instanceof JSONArray parts) {
+                    StringBuilder sb = new StringBuilder();
+                    for (int i = 0; i < parts.length(); i++) {
+                        JSONObject part = parts.optJSONObject(i);
+                        if (part != null && "text".equals(part.optString("type", "text"))) {
+                            sb.append(part.optString("text", ""));
+                        }
+                    }
+                    rawText = sb.toString();
+                }
+            } else {
+                rawText = first.optString("text", "");
+            }
+            rawText = stripThinkBlocks(rawText).trim();
+            if (rawText.isEmpty()) {
+                return VocabularyResult.error(
+                        ErrorKind.API_ERROR, "Empty response from model", latencyMs);
+            }
+            return parseVocabularyStructuredOutput(rawText, latencyMs);
+        } catch (JSONException malformed) {
+            return VocabularyResult.error(ErrorKind.API_ERROR, "Malformed response", latencyMs);
+        }
+    }
+
+    static VocabularyResult parseVocabularyStructuredOutput(String rawText, long latencyMs) {
+        String cleaned = stripCodeFence(stripThinkBlocks(rawText)).trim();
+        if (cleaned.isEmpty()) {
+            return VocabularyResult.ok(Collections.<VocabularyItem>emptyList(), latencyMs);
+        }
+        List<VocabularyItem> parsed = new ArrayList<VocabularyItem>();
+        Set<String> seenLower = new LinkedHashSet<String>();
+        try {
+            JSONArray array = null;
+            if (cleaned.startsWith("[")) {
+                array = new JSONArray(cleaned);
+            } else {
+                String jsonCandidate = extractJsonObject(cleaned);
+                JSONObject structured = new JSONObject(jsonCandidate);
+                array = structured.optJSONArray("items");
+                if (array == null) {
+                    array = structured.optJSONArray("words");
+                }
+                if (array == null) {
+                    array = structured.optJSONArray("suggestions");
+                }
+            }
+            if (array != null) {
+                for (int i = 0; i < array.length() && parsed.size() < MAX_VOCABULARY_ITEMS; i++) {
+                    Object entry = array.opt(i);
+                    String word = "";
+                    String description = "";
+                    if (entry instanceof JSONObject obj) {
+                        word = firstNonEmpty(
+                                obj.optString("word", ""),
+                                obj.optString("term", ""),
+                                obj.optString("text", ""),
+                                obj.optString("suggestion", ""));
+                        description = firstNonEmpty(
+                                obj.optString("description", ""),
+                                obj.optString("meaning", ""),
+                                obj.optString("definition", ""),
+                                obj.optString("note", ""));
+                        if ("null".equalsIgnoreCase(description)) {
+                            description = "";
+                        }
+                    } else if (entry instanceof String s) {
+                        word = s.trim();
+                    }
+                    addUniqueVocabularyItem(parsed, seenLower, word, description);
+                }
+                return VocabularyResult.ok(parsed, latencyMs);
+            }
+        } catch (JSONException fallbackPlainLines) {
+            // Fall back to line-based parsing for models that ignore JSON output format.
+        }
+
+        String[] lines = cleaned.split("\\r?\\n");
+        for (String rawLine : lines) {
+            if (parsed.size() >= MAX_VOCABULARY_ITEMS) {
+                break;
+            }
+            String line = stripListPrefix(rawLine.trim());
+            if (line.isEmpty()) {
+                continue;
+            }
+            String word = line;
+            String description = "";
+            int sep = findPlainLineSeparator(line);
+            if (sep > 0) {
+                word = line.substring(0, sep).trim();
+                description = line.substring(sep).replaceFirst("^[\\s:\\-–—]+", "").trim();
+            }
+            addUniqueVocabularyItem(parsed, seenLower, word, description);
+        }
+        return VocabularyResult.ok(parsed, latencyMs);
+    }
+
+    private static void addUniqueVocabularyItem(List<VocabularyItem> out, Set<String> seenLower,
+            String rawWord, String rawDescription) {
+        String word = rawWord == null ? "" : rawWord.trim();
+        if (word.isEmpty() || "null".equalsIgnoreCase(word)) {
+            return;
+        }
+        if ((word.startsWith("\"") && word.endsWith("\"") && word.length() > 2)
+                || (word.startsWith("'") && word.endsWith("'") && word.length() > 2)) {
+            word = word.substring(1, word.length() - 1).trim();
+        }
+        if (word.isEmpty()) {
+            return;
+        }
+        String key = word.toLowerCase(Locale.ROOT);
+        if (seenLower.add(key)) {
+            String desc = rawDescription == null ? "" : rawDescription.trim();
+            out.add(new VocabularyItem(word, desc));
+        }
+    }
+
+    private static String firstNonEmpty(String... values) {
+        if (values == null) {
+            return "";
+        }
+        for (String value : values) {
+            if (value != null) {
+                String trimmed = value.trim();
+                if (!trimmed.isEmpty() && !"null".equalsIgnoreCase(trimmed)) {
+                    return trimmed;
+                }
+            }
+        }
+        return "";
+    }
+
+    private static String stripListPrefix(String line) {
+        return line.replaceFirst("^(?:\\d+[.)]|[-*•])\\s+", "").trim();
+    }
+
+    private static int findPlainLineSeparator(String line) {
+        String[] markers = {" — ", " – ", " - ", ": "};
+        for (String marker : markers) {
+            int idx = line.indexOf(marker);
+            if (idx > 0) {
+                return idx;
+            }
+        }
+        return -1;
     }
 
     public ModelsResult fetchModels(

@@ -692,6 +692,7 @@
         "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/customaiwriter/GboardCustomAiWriterLifecyclePatch.kt",
         "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/customaiwriter/GboardCustomAiWriterResourcePatch.kt",
         "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/editingaccesspoints/GboardEditingAccessPointsTargets.kt",
+        "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/keyboardnotes/GboardKeyboardNotesLifecyclePatch.kt",
         "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/registry/GboardPatchRegistry.kt",
         "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/shared/accesspoint/GboardAccessPointContributionsPatch.kt",
         "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/shared/accesspoint/GboardAccessPointContributionsTargets.kt",
@@ -730,7 +731,8 @@
         "patches/src/main/resources/custom-ai-writer-res/drawable/ic_gboard_ai_sparkle.xml",
         "patches/src/main/resources/custom-ai-writer-res/drawable/ic_gboard_ai_spellcheck.xml",
         "patches/src/main/resources/custom-ai-writer-res/drawable/ic_gboard_ai_tone.xml",
-        "patches/src/main/resources/custom-ai-writer-res/drawable/ic_gboard_ai_translate.xml"
+        "patches/src/main/resources/custom-ai-writer-res/drawable/ic_gboard_ai_translate.xml",
+        "patches/src/main/resources/custom-ai-writer-res/drawable/ic_gboard_ai_vocabulary.xml"
       ],
       "contributions": [
         {
@@ -763,7 +765,9 @@
             "ACCESS_POINT_CONTRIBUTIONS_AFTER_CONTROLLER_CREATED",
             "ACCESS_POINT_CONTRIBUTIONS_INCLUDE_ORDER_CATALOG",
             "CUSTOM_AI_WRITER_START",
-            "CUSTOM_AI_WRITER_END"
+            "CUSTOM_AI_WRITER_END",
+            "KEYBOARD_NOTES_WRAP_INPUT_CONNECTION",
+            "KEYBOARD_NOTES_WRAP_EDITOR_INFO"
           ]
         }
       ]

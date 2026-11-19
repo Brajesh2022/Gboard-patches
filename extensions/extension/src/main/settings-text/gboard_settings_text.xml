@@ -3936,6 +3936,30 @@
         <translation locale="en">Add one AI Writer button to the toolbar menu containing all your prompts.</translation>
         <translation locale="zh-Hant">在工具列選單加入一個整合所有提示詞的 AI 寫作按鈕。</translation>
     </string>
+    <string name="gboard_custom_ai_vocabulary_button_title">
+        <translation locale="en">Show Vocabulary button</translation>
+        <translation locale="zh-Hant">顯示詞彙搜尋按鈕</translation>
+    </string>
+    <string name="gboard_custom_ai_vocabulary_button_summary">
+        <translation locale="en">Add a draggable Vocabulary button to the toolbar menu for multilingual word lookup and synonyms.</translation>
+        <translation locale="zh-Hant">在工具列選單加入可拖曳的詞彙搜尋按鈕，支援多語找詞與同義詞建議。</translation>
+    </string>
+    <string name="gboard_custom_ai_vocabulary_prompt_title">
+        <translation locale="en">Vocabulary prompt</translation>
+        <translation locale="zh-Hant">詞彙提示詞</translation>
+    </string>
+    <string name="gboard_custom_ai_vocabulary_prompt_summary">
+        <translation locale="en">Customize how AI Vocabulary finds words, translations, and synonyms.</translation>
+        <translation locale="zh-Hant">自訂 AI 詞彙搜尋如何尋找字詞、翻譯與同義詞。</translation>
+    </string>
+    <string name="gboard_custom_ai_vocabulary_prompt_default">
+        <translation locale="en">Default</translation>
+        <translation locale="zh-Hant">預設</translation>
+    </string>
+    <string name="gboard_custom_ai_vocabulary_prompt_customized">
+        <translation locale="en">Customized</translation>
+        <translation locale="zh-Hant">已自訂</translation>
+    </string>
     <string name="gboard_custom_ai_feedback_title">
         <translation locale="en">When no issues are found</translation>
         <translation locale="zh-Hant">未發現問題時</translation>

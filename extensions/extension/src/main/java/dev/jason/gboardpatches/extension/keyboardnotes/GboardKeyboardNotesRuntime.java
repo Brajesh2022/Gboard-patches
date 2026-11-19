@@ -28,7 +28,11 @@ public final class GboardKeyboardNotesRuntime {
     private GboardKeyboardNotesRuntime() {
     }
 
-    static void runWithSyntheticRestartGuard(Runnable action) {
+    public static boolean isSuppressingSyntheticRestart() {
+        return suppressingSyntheticRestart;
+    }
+
+    public static void runWithSyntheticRestartGuard(Runnable action) {
         if (action == null) {
             return;
         }

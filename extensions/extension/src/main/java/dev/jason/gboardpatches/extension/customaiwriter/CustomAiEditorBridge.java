@@ -16,6 +16,8 @@ import android.widget.FrameLayout;
 
 import java.lang.ref.WeakReference;
 
+import dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter;
+
 /** Safe, generation-guarded InputConnection bridge for reading, replacing, and undoing text. */
 public final class CustomAiEditorBridge {
     private static final int MAX_FALLBACK_SURROUNDING = 8192;
@@ -240,6 +242,47 @@ public final class CustomAiEditorBridge {
         }
     }
 
+    public UndoRecord commitVocabularyWord(
+            InputConnection preferredHostConnection,
+            boolean replacedSelection,
+            String originalSelection,
+            String word) {
+        if (word == null || word.isEmpty()) {
+            return null;
+        }
+        InputMethodService service = serviceRef.get();
+        if (service != null && isPasswordEditor(service.getCurrentInputEditorInfo())) {
+            return null;
+        }
+        InputConnection connection = preferredHostConnection != null
+                ? NotesInputConnectionRouter.unwrapHost(preferredHostConnection)
+                : (service != null
+                        ? NotesInputConnectionRouter.unwrapHost(service.getCurrentInputConnection())
+                        : null);
+        if (connection == null) {
+            return null;
+        }
+        try {
+            connection.beginBatchEdit();
+            try {
+                connection.finishComposingText();
+                boolean committed = connection.commitText(word, 1);
+                if (!committed) {
+                    return null;
+                }
+            } finally {
+                connection.endBatchEdit();
+            }
+            return new UndoRecord(
+                    generation,
+                    Scope.SELECTION,
+                    replacedSelection && originalSelection != null ? originalSelection : "",
+                    word);
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
     public boolean undo(UndoRecord record) {
         if (record == null || record.generation != generation) {
             return false;
@@ -269,7 +312,11 @@ public final class CustomAiEditorBridge {
                 }
                 CharSequence before = connection.getTextBeforeCursor(record.appliedText.length(), 0);
                 if (before != null && record.appliedText.contentEquals(before)) {
-                    connection.deleteSurroundingText(record.appliedText.length(), 0);
+                    boolean deleted = connection.deleteSurroundingText(
+                            record.appliedText.length(), 0);
+                    if (record.originalText == null || record.originalText.isEmpty()) {
+                        return deleted;
+                    }
                     return connection.commitText(record.originalText, 1);
                 }
                 return false;

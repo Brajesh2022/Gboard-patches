@@ -17,8 +17,8 @@ import android.widget.EditText;
  * Positions the cursor cleanly on tap and draws a crisp Material 3 blinking caret even
  * without Android window focus, keeping Gboard's keyboard underneath 100% active.
  */
-final class InImeEditText extends EditText {
-    interface CursorListener {
+public final class InImeEditText extends EditText {
+    public interface CursorListener {
         void onFieldTapped(InImeEditText field);
 
         void onCursorOrTextChanged(InImeEditText field, int selStart, int selEnd);
@@ -39,7 +39,7 @@ final class InImeEditText extends EditText {
     private float downY;
     private boolean movedDuringTouch;
 
-    InImeEditText(Context context, int caretColor) {
+    public InImeEditText(Context context, int caretColor) {
         super(context);
         float density = context.getResources().getDisplayMetrics().density;
         this.caretWidthPx = Math.max(2f, 2f * density);
@@ -65,11 +65,11 @@ final class InImeEditText extends EditText {
         };
     }
 
-    void setCursorListener(CursorListener listener) {
+    public void setCursorListener(CursorListener listener) {
         this.cursorListener = listener;
     }
 
-    void setActiveField(boolean active) {
+    public void setActiveField(boolean active) {
         if (this.activeField == active) {
             if (active) {
                 resetCaretBlink();
@@ -88,11 +88,11 @@ final class InImeEditText extends EditText {
         invalidate();
     }
 
-    boolean isActiveField() {
+    public boolean isActiveField() {
         return activeField;
     }
 
-    void resetCaretBlink() {
+    public void resetCaretBlink() {
         if (!activeField) {
             return;
         }
@@ -102,7 +102,7 @@ final class InImeEditText extends EditText {
         blinkHandler.postDelayed(blinkRunnable, BLINK_INTERVAL_MS);
     }
 
-    int cursorLineBottomPx() {
+    public int cursorLineBottomPx() {
         Layout layout = getLayout();
         if (layout == null) {
             return getHeight();
@@ -112,7 +112,7 @@ final class InImeEditText extends EditText {
         return getTotalPaddingTop() + layout.getLineBottom(line);
     }
 
-    int cursorLineTopPx() {
+    public int cursorLineTopPx() {
         Layout layout = getLayout();
         if (layout == null) {
             return 0;

@@ -365,6 +365,158 @@ public final class CustomAiWriterTest {
         assertTrue(GboardCustomAiWriterSettings.snapshot(context).highlightDiffs);
     }
 
+    @Test
+    public void vocabularyGeminiClientParsesOptionalDescriptionsAndDeduplicates() throws Exception {
+        final List<String> capturedBodies = new ArrayList<String>();
+        GeminiApiClient client = new GeminiApiClient(new GeminiApiClient.Transport() {
+            @Override
+            public GeminiApiClient.HttpResponse postJson(String url, Map<String, String> headers,
+                    String body, GeminiApiClient.CancellationHandle cancellation) {
+                capturedBodies.add(body);
+                return new GeminiApiClient.HttpResponse(200,
+                        "{\"candidates\":[{\"content\":{\"parts\":[{\"text\":"
+                                + "\"{\\\"items\\\":["
+                                + "{\\\"word\\\":\\\"persuade\\\",\\\"description\\\":\\\"Convince someone with reasoning.\\\"},"
+                                + "{\\\"word\\\":\\\"Persuade\\\",\\\"description\\\":\\\"Duplicate casing\\\"},"
+                                + "{\\\"word\\\":\\\"coax\\\",\\\"description\\\":\\\"\\\"},"
+                                + "{\\\"word\\\":\\\"convince\\\"}"
+                                + "]}\"}]}}]}");
+            }
+
+            @Override
+            public GeminiApiClient.HttpResponse get(String url, Map<String, String> headers,
+                    GeminiApiClient.CancellationHandle cancellation) {
+                return new GeminiApiClient.HttpResponse(200, "{}");
+            }
+        });
+
+        AiProviderCatalog.ProviderSpec gemini =
+                AiProviderCatalog.resolve(AiProviderCatalog.PROVIDER_GEMINI);
+        GeminiApiClient.VocabularyResult result = client.searchVocabulary(
+                gemini,
+                gemini.defaultBaseUrl,
+                "test-key",
+                "gemini-2.5-flash-lite",
+                GboardCustomAiWriterSettings.DEFAULT_VOCABULARY_PROMPT,
+                "kisi ko manana",
+                GboardCustomAiWriterSettings.THINKING_OFF,
+                null);
+
+        assertTrue(result.success);
+        assertEquals(3, result.items.size());
+        assertEquals("persuade", result.items.get(0).word);
+        assertTrue(result.items.get(0).hasDescription());
+        assertEquals("Convince someone with reasoning.", result.items.get(0).description);
+        assertEquals("coax", result.items.get(1).word);
+        assertFalse(result.items.get(1).hasDescription());
+        assertEquals("convince", result.items.get(2).word);
+        assertFalse(result.items.get(2).hasDescription());
+
+        JSONObject sent = new JSONObject(capturedBodies.get(0));
+        assertTrue(sent.has("system_instruction"));
+        assertEquals("application/json",
+                sent.getJSONObject("generationConfig").getString("responseMimeType"));
+    }
+
+    @Test
+    public void vocabularyOpenAiClientStripsThinkRetriesAndHandlesPlainLines() {
+        final int[] attempts = {0};
+        GeminiApiClient client = new GeminiApiClient(new GeminiApiClient.Transport() {
+            @Override
+            public GeminiApiClient.HttpResponse postJson(String url, Map<String, String> headers,
+                    String body, GeminiApiClient.CancellationHandle cancellation) {
+                attempts[0]++;
+                if (attempts[0] == 1) {
+                    return new GeminiApiClient.HttpResponse(400,
+                            "{\"error\":{\"message\":\"response_format unsupported\"}}");
+                }
+                return new GeminiApiClient.HttpResponse(200,
+                        "{\"choices\":[{\"message\":{\"content\":"
+                                + "\"<think>thinking about synonyms</think>"
+                                + "1. resilient — recovers quickly from hardship\\n"
+                                + "2. tenacious\"}}]}");
+            }
+
+            @Override
+            public GeminiApiClient.HttpResponse get(String url, Map<String, String> headers,
+                    GeminiApiClient.CancellationHandle cancellation) {
+                return new GeminiApiClient.HttpResponse(200, "{}");
+            }
+        });
+
+        AiProviderCatalog.ProviderSpec nvidia =
+                AiProviderCatalog.resolve(AiProviderCatalog.PROVIDER_NVIDIA);
+        GeminiApiClient.VocabularyResult result = client.searchVocabulary(
+                nvidia,
+                nvidia.defaultBaseUrl,
+                "nvapi-key",
+                "meta/llama-3.3-70b-instruct",
+                "",
+                "strong",
+                GboardCustomAiWriterSettings.THINKING_OFF,
+                null);
+
+        assertEquals(2, attempts[0]);
+        assertTrue(result.success);
+        assertEquals(2, result.items.size());
+        assertEquals("resilient", result.items.get(0).word);
+        assertEquals("recovers quickly from hardship", result.items.get(0).description);
+        assertEquals("tenacious", result.items.get(1).word);
+        assertFalse(result.items.get(1).hasDescription());
+    }
+
+    @Test
+    public void vocabularySettingsDefaultPersistAndReset() {
+        Context context = RuntimeEnvironment.getApplication();
+        GboardCustomAiWriterSettings.Snapshot initial =
+                GboardCustomAiWriterSettings.snapshot(context);
+        assertTrue(initial.showVocabularyButton);
+        assertEquals(GboardCustomAiWriterSettings.DEFAULT_VOCABULARY_PROMPT,
+                initial.vocabularyPrompt);
+
+        assertTrue(GboardCustomAiWriterSettings.setShowVocabularyButton(context, false));
+        assertTrue(GboardCustomAiWriterSettings.setVocabularyPrompt(
+                context, "Suggest formal business English words only."));
+        GboardCustomAiWriterSettings.Snapshot updated =
+                GboardCustomAiWriterSettings.snapshot(context);
+        assertFalse(updated.showVocabularyButton);
+        assertEquals("Suggest formal business English words only.", updated.vocabularyPrompt);
+
+        assertTrue(GboardCustomAiWriterSettings.setShowVocabularyButton(context, true));
+        assertTrue(GboardCustomAiWriterSettings.resetVocabularyPromptToDefault(context));
+        GboardCustomAiWriterSettings.Snapshot reset =
+                GboardCustomAiWriterSettings.snapshot(context);
+        assertTrue(reset.showVocabularyButton);
+        assertEquals(GboardCustomAiWriterSettings.DEFAULT_VOCABULARY_PROMPT,
+                reset.vocabularyPrompt);
+    }
+
+    @Test
+    public void vocabularyCommitAndUndoSupportsReplaceAndInsert() {
+        Context context = RuntimeEnvironment.getApplication();
+        android.widget.EditText hostField = new android.widget.EditText(context);
+        hostField.setText("I am happy today");
+        hostField.setSelection(5, 10); // "happy" selected
+        android.view.inputmethod.InputConnection ic =
+                new android.view.inputmethod.BaseInputConnection(hostField, true);
+
+        CustomAiEditorBridge bridge = new CustomAiEditorBridge();
+        CustomAiEditorBridge.UndoRecord replaceUndo =
+                bridge.commitVocabularyWord(ic, true, "happy", "ecstatic");
+        assertEquals("I am ecstatic today", hostField.getText().toString());
+        assertTrue(CustomAiEditorBridge.undoOnConnection(ic, replaceUndo));
+        assertEquals("I am happy today", hostField.getText().toString());
+
+        // Insert without selection at end of text
+        hostField.setText("I feel ");
+        hostField.setSelection(7);
+        CustomAiEditorBridge.UndoRecord insertUndo =
+                bridge.commitVocabularyWord(ic, false, "", "serene");
+        assertEquals("I feel serene", hostField.getText().toString());
+        assertTrue(CustomAiEditorBridge.undoOnConnection(ic, insertUndo));
+        assertEquals("I feel ", hostField.getText().toString());
+    }
+
     private static List<String> extractHighlightSlices(String original, String suggestion) {
         List<CustomAiDiffHighlighter.HighlightRange> ranges =
                 CustomAiDiffHighlighter.computeHighlights(original, suggestion);

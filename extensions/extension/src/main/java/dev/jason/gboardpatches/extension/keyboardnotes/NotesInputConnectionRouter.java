@@ -16,7 +16,7 @@ import java.util.WeakHashMap;
  * switches back to the host app (e.g. WhatsApp) on close — with zero Activity launches.
  */
 public final class NotesInputConnectionRouter extends InputConnectionWrapper {
-    interface SelectionSyncCallback {
+    public interface SelectionSyncCallback {
         void onSelectionChanged(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
                 int candidatesStart, int candidatesEnd);
     }
@@ -77,19 +77,19 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         return maybeWrapped;
     }
 
-    static boolean isOverrideActive() {
+    public static boolean isOverrideActive() {
         synchronized (LOCK) {
             return activeField != null && activeFieldIc != null;
         }
     }
 
-    static EditorInfo activeEditorInfo() {
+    public static EditorInfo activeEditorInfo() {
         synchronized (LOCK) {
             return activeEditorInfo;
         }
     }
 
-    static EditorInfo attachEditorField(InImeEditText field, Runnable onNextField,
+    public static EditorInfo attachEditorField(InImeEditText field, Runnable onNextField,
             SelectionSyncCallback syncCallback) {
         if (field == null) {
             clearEditorField();
@@ -128,7 +128,7 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         return info;
     }
 
-    static void clearEditorField() {
+    public static void clearEditorField() {
         InputConnection previousFieldIc;
         synchronized (LOCK) {
             previousFieldIc = activeFieldIc;

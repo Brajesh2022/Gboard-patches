@@ -23,6 +23,7 @@ public final class CustomAiIconCatalog {
     public static final String ICON_TONE = "tone";
     public static final String ICON_BOLT = "bolt";
     public static final String ICON_CHECK = "check";
+    public static final String ICON_VOCABULARY = "vocabulary";
 
     public static final class Entry {
         public final String key;
@@ -56,6 +57,7 @@ public final class CustomAiIconCatalog {
         entries.add(new Entry(ICON_TONE, "ic_gboard_ai_tone", "≡", "Tone", false));
         entries.add(new Entry(ICON_BOLT, "ic_gboard_ai_bolt", "⚡", "Quick", false));
         entries.add(new Entry(ICON_CHECK, "ic_gboard_ai_check", "✓", "Check", false));
+        entries.add(new Entry(ICON_VOCABULARY, "ic_gboard_ai_vocabulary", "Aa", "Vocabulary", false));
         for (char c = 'a'; c <= 'z'; c++) {
             String upper = String.valueOf(Character.toUpperCase(c));
             String key = "letter_" + c;

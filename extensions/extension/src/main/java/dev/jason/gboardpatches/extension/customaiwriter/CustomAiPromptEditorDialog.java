@@ -501,6 +501,168 @@ final class CustomAiPromptEditorDialog {
         }
     }
 
+    /**
+     * Dialog for viewing, editing, resetting, and live-testing the AI Vocabulary system prompt.
+     */
+    @SuppressLint("SetTextI18n")
+    static boolean showVocabularyPromptDialog(
+            Activity activity,
+            String currentPrompt,
+            StringCallback onSave,
+            Runnable onResetDefault,
+            Runnable onDismiss) {
+        if (activity == null || activity.isFinishing()) {
+            return false;
+        }
+        try {
+            CustomAiOverlayPalette palette = CustomAiOverlayPalette.from(activity);
+            ScrollView scrollView = new ScrollView(activity);
+            LinearLayout container = new LinearLayout(activity);
+            container.setOrientation(LinearLayout.VERTICAL);
+            container.setPadding(dp(activity, 22), dp(activity, 10),
+                    dp(activity, 22), dp(activity, 18));
+
+            container.addView(sectionLabel(activity, palette, "Vocabulary system prompt"));
+            EditText promptInput = new EditText(activity);
+            promptInput.setHint("Describe how AI Vocabulary should find words and synonyms…");
+            promptInput.setInputType(
+                    InputType.TYPE_CLASS_TEXT
+                            | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                            | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            promptInput.setMinLines(5);
+            promptInput.setMaxLines(10);
+            promptInput.setGravity(Gravity.TOP | Gravity.START);
+            promptInput.setText(GboardCustomAiWriterSettings.normalizeVocabularyPrompt(
+                    currentPrompt));
+            container.addView(promptInput);
+
+            container.addView(sectionLabel(activity, palette, "Test vocabulary search"));
+            EditText testSampleInput = new EditText(activity);
+            testSampleInput.setHint("e.g. kisi ko manana, resilient, or describe a word…");
+            testSampleInput.setSingleLine(false);
+            testSampleInput.setMaxLines(3);
+            container.addView(testSampleInput);
+
+            TextView testOutput = new TextView(activity);
+            testOutput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+            testOutput.setTextColor(palette.secondaryText);
+            testOutput.setPadding(dp(activity, 4), dp(activity, 6), dp(activity, 4), dp(activity, 6));
+            testOutput.setTextIsSelectable(true);
+
+            Button testButton = new Button(activity);
+            testButton.setText("Run test");
+            testButton.setOnClickListener(v -> {
+                String sample = testSampleInput.getText() == null
+                        ? "" : testSampleInput.getText().toString().trim();
+                String sysPrompt = promptInput.getText() == null
+                        ? "" : promptInput.getText().toString().trim();
+                if (sample.isEmpty()) {
+                    testOutput.setText("Enter a word or description first.");
+                    return;
+                }
+                GboardCustomAiWriterSettings.Snapshot snap =
+                        GboardCustomAiWriterSettings.snapshot(activity);
+                if (snap.providerSpec.requiresApiKey && snap.apiKey.isEmpty()) {
+                    testOutput.setText("Add your " + snap.providerSpec.displayName
+                            + " API key in Settings first.");
+                    return;
+                }
+                if (snap.effectiveBaseUrl.isEmpty()) {
+                    testOutput.setText("Set your custom endpoint URL in Settings first.");
+                    return;
+                }
+                testButton.setEnabled(false);
+                testOutput.setText("Searching with " + snap.providerSpec.displayName
+                        + " (" + snap.model + ")…");
+                TEST_EXECUTOR.execute(() -> {
+                    GeminiApiClient client = new GeminiApiClient();
+                    GeminiApiClient.VocabularyResult res = client.searchVocabulary(
+                            snap.providerSpec,
+                            snap.effectiveBaseUrl,
+                            snap.apiKey,
+                            snap.model,
+                            sysPrompt,
+                            sample,
+                            snap.thinkingMode,
+                            null);
+                    MAIN.post(() -> {
+                        if (activity.isFinishing()) {
+                            return;
+                        }
+                        testButton.setEnabled(true);
+                        if (!res.success) {
+                            testOutput.setText("Error: " + res.errorMessage);
+                        } else if (res.items.isEmpty()) {
+                            testOutput.setText("No words returned (" + res.latencyMs + " ms)");
+                        } else {
+                            StringBuilder sb = new StringBuilder();
+                            sb.append("Done (").append(res.latencyMs).append(" ms):\n");
+                            for (int i = 0; i < res.items.size(); i++) {
+                                GeminiApiClient.VocabularyItem item = res.items.get(i);
+                                sb.append(i + 1).append(". ").append(item.word);
+                                if (item.hasDescription()) {
+                                    sb.append(" — ").append(item.description);
+                                }
+                                if (i + 1 < res.items.size()) {
+                                    sb.append("\n");
+                                }
+                            }
+                            testOutput.setText(sb.toString());
+                        }
+                    });
+                });
+            });
+            container.addView(testButton);
+            container.addView(testOutput);
+
+            scrollView.addView(container, new ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            AlertDialog dialog = new AlertDialog.Builder(activity)
+                    .setTitle("Vocabulary prompt")
+                    .setView(scrollView)
+                    .setPositiveButton("Save", null)
+                    .setNeutralButton("Reset default", null)
+                    .setNegativeButton("Cancel", null)
+                    .create();
+            dialog.setOnShowListener(ignored -> {
+                configureKeyboardFlags(dialog);
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    String entered = promptInput.getText() == null
+                            ? "" : promptInput.getText().toString().trim();
+                    if (entered.isEmpty()) {
+                        promptInput.setError("Required");
+                        promptInput.requestFocus();
+                        return;
+                    }
+                    if (onSave != null) {
+                        onSave.accept(entered);
+                    }
+                    dialog.dismiss();
+                });
+                Button neutral = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+                if (neutral != null) {
+                    neutral.setOnClickListener(v -> {
+                        if (onResetDefault != null) {
+                            onResetDefault.run();
+                        }
+                        dialog.dismiss();
+                    });
+                }
+            });
+            dialog.setOnDismissListener(ignored -> {
+                if (onDismiss != null) {
+                    onDismiss.run();
+                }
+            });
+            dialog.show();
+            return true;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     private static void configureKeyboardFlags(AlertDialog dialog) {
         if (dialog.getWindow() != null) {
             dialog.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
