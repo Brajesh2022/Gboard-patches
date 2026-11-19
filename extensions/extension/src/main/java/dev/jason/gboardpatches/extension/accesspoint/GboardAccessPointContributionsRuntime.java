@@ -2,6 +2,7 @@ package dev.jason.gboardpatches.extension.accesspoint;
 
 import android.content.Context;
 import android.util.Log;
+import dev.jason.gboardpatches.extension.customaiwriter.GboardCustomAiWriterAccessPointContribution;
 import dev.jason.gboardpatches.extension.editingaccesspoints.GboardEditingAccessPointsContribution;
 
 import java.lang.reflect.Field;
@@ -44,6 +45,14 @@ public final class GboardAccessPointContributionsRuntime {
         } catch (Throwable failure) {
             logFailure("Editing buttons catalog contribution failed", failure);
         }
+        try {
+            if (hasFeature(context, GboardPatchesFeatureAvailability.FEATURE_CUSTOM_AI_WRITER)) {
+                result = GboardCustomAiWriterAccessPointContribution.INSTANCE
+                        .extendOrderCatalog(context, result);
+            }
+        } catch (Throwable failure) {
+            logFailure("Custom AI Writer catalog contribution failed", failure);
+        }
         return result;
     }
 
@@ -77,6 +86,13 @@ public final class GboardAccessPointContributionsRuntime {
             }
         } catch (Throwable failure) {
             logFailure("Editing buttons controller contribution failed", failure);
+        }
+        try {
+            if (hasFeature(context, GboardPatchesFeatureAvailability.FEATURE_CUSTOM_AI_WRITER)) {
+                GboardCustomAiWriterAccessPointContribution.INSTANCE.register(controller, context);
+            }
+        } catch (Throwable failure) {
+            logFailure("Custom AI Writer controller contribution failed", failure);
         }
     }
 

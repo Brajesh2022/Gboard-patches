@@ -2,6 +2,9 @@ package dev.jason.gboardpatches.patches.gboard.registry
 
 import app.morphe.patcher.patch.Compatibility
 import app.morphe.patcher.patch.Patch
+import dev.jason.gboardpatches.patches.gboard.features.customaiwriter.gboardCustomAiWriterFeatureMarkerPatch
+import dev.jason.gboardpatches.patches.gboard.features.customaiwriter.gboardCustomAiWriterLifecyclePatch
+import dev.jason.gboardpatches.patches.gboard.features.customaiwriter.gboardCustomAiWriterResourcePatch
 import dev.jason.gboardpatches.patches.gboard.features.editingaccesspoints.gboardEditingAccessPointsFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.editingaccesspoints.gboardEditingAccessPointsLifecyclePatch
 import app.morphe.patcher.patch.ResourcePatchBuilder
@@ -238,6 +241,24 @@ val gboardEditingAccessPointsPatch = gboardPublicResourcePatch(
         gboardPatchesSettingsPatch,
         gboardEditingAccessPointsFeatureMarkerPatch,
         gboardEditingAccessPointsLifecyclePatch,
+        gboardAccessPointContributions1803Patch,
+    )
+}
+
+@Suppress("unused")
+val gboardCustomAiWriterPatch = gboardPublicResourcePatch(
+    featureId = "custom_ai_writer",
+    name = "Custom AI Writing Tools",
+    description = "使用自己的 Gemini API 金鑰與自訂系統提示詞，在鍵盤上直接進行文法、拼字與改寫。\n" +
+        "Use your own Gemini API key and customizable system prompts for inline grammar, spelling, and rewriting right from the keyboard.",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_GBOARD)
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardCustomAiWriterFeatureMarkerPatch,
+        gboardCustomAiWriterResourcePatch,
+        gboardCustomAiWriterLifecyclePatch,
         gboardAccessPointContributions1803Patch,
     )
 }
@@ -880,6 +901,7 @@ object GboardPublishedPatchCatalog {
         gboardManualIncognitoModePatch,
         gboardFloatingWebSearchPatch,
         gboardEditingAccessPointsPatch,
+        gboardCustomAiWriterPatch,
         gboardSimpleCalculatorPatch,
         gboardSwipeDismissPatch,
         gboardAdvancedVoiceTypingPatch,

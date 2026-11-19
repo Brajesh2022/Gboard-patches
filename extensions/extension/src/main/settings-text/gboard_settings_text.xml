@@ -3784,4 +3784,168 @@
         <translation locale="en">Enter a size between 12 and 40 dp.</translation>
         <translation locale="zh-Hant">請輸入 12 至 40 dp 的尺寸。</translation>
     </string>
+    <string name="gboard_custom_ai_title">
+        <translation locale="en">Custom AI Writing Tools</translation>
+        <translation locale="zh-Hant">自訂 AI 寫作工具</translation>
+    </string>
+    <string name="gboard_custom_ai_summary">
+        <translation locale="en">Use your own Gemini API key and customizable system prompts right from the keyboard.</translation>
+        <translation locale="zh-Hant">使用自己的 Gemini API 金鑰與自訂系統提示詞，直接在鍵盤上進行寫作與校對。</translation>
+    </string>
+    <string name="gboard_custom_ai_error">
+        <translation locale="en">Unable to open Custom AI Writing Tools settings.</translation>
+        <translation locale="zh-Hant">無法開啟自訂 AI 寫作工具設定。</translation>
+    </string>
+    <string name="gboard_custom_ai_master_summary">
+        <translation locale="en">Adds customizable AI tools to Gboard's toolbar menu. Drag any enabled tool onto the top bar.</translation>
+        <translation locale="zh-Hant">將自訂 AI 工具加入 Gboard 工具列選單，可自由拖曳至頂部工具列。</translation>
+    </string>
+    <string name="gboard_custom_ai_section_api">
+        <translation locale="en">Gemini API</translation>
+        <translation locale="zh-Hant">Gemini API</translation>
+    </string>
+    <string name="gboard_custom_ai_api_key_title">
+        <translation locale="en">API key</translation>
+        <translation locale="zh-Hant">API 金鑰</translation>
+    </string>
+    <string name="gboard_custom_ai_api_key_summary">
+        <translation locale="en">Stored privately on device and never included in backups.</translation>
+        <translation locale="zh-Hant">僅私密儲存於本機，絕不包含在設定備份中。</translation>
+    </string>
+    <string name="gboard_custom_ai_not_set">
+        <translation locale="en">Not set</translation>
+        <translation locale="zh-Hant">未設定</translation>
+    </string>
+    <string name="gboard_custom_ai_model_title">
+        <translation locale="en">Model</translation>
+        <translation locale="zh-Hant">模型</translation>
+    </string>
+    <string name="gboard_custom_ai_model_summary">
+        <translation locale="en">Choose a fast Gemini model or enter any custom model ID.</translation>
+        <translation locale="zh-Hant">選擇快速的 Gemini 模型或輸入任意自訂模型 ID。</translation>
+    </string>
+    <string name="gboard_custom_ai_model_custom">
+        <translation locale="en">Custom model…</translation>
+        <translation locale="zh-Hant">自訂模型…</translation>
+    </string>
+    <string name="gboard_custom_ai_fetch_models_title">
+        <translation locale="en">Fetch available models</translation>
+        <translation locale="zh-Hant">取得可用模型清單</translation>
+    </string>
+    <string name="gboard_custom_ai_fetch_models_summary">
+        <translation locale="en">Load live Gemini models directly from your API key.</translation>
+        <translation locale="zh-Hant">直接從您的 API 金鑰載入最新的 Gemini 模型。</translation>
+    </string>
+    <string name="gboard_custom_ai_fetching_models">
+        <translation locale="en">Fetching Gemini models…</translation>
+        <translation locale="zh-Hant">正在取得 Gemini 模型…</translation>
+    </string>
+    <string name="gboard_custom_ai_no_models">
+        <translation locale="en">No compatible Gemini models found.</translation>
+        <translation locale="zh-Hant">找不到相容的 Gemini 模型。</translation>
+    </string>
+    <string name="gboard_custom_ai_test_title">
+        <translation locale="en">Test connection</translation>
+        <translation locale="zh-Hant">測試連線</translation>
+    </string>
+    <string name="gboard_custom_ai_test_summary">
+        <translation locale="en">Verify your API key and check response speed.</translation>
+        <translation locale="zh-Hant">驗證您的 API 金鑰並檢查回應速度。</translation>
+    </string>
+    <string name="gboard_custom_ai_testing">
+        <translation locale="en">Testing connection…</translation>
+        <translation locale="zh-Hant">正在測試連線…</translation>
+    </string>
+    <string name="gboard_custom_ai_missing_key">
+        <translation locale="en">Add your Gemini API key first.</translation>
+        <translation locale="zh-Hant">請先輸入您的 Gemini API 金鑰。</translation>
+    </string>
+    <string name="gboard_custom_ai_section_tools">
+        <translation locale="en">Writing tools</translation>
+        <translation locale="zh-Hant">寫作工具</translation>
+    </string>
+    <string name="gboard_custom_ai_tool_toolbar_menu">
+        <translation locale="en">In toolbar menu</translation>
+        <translation locale="zh-Hant">顯示於工具列選單</translation>
+    </string>
+    <string name="gboard_custom_ai_tool_collective_only">
+        <translation locale="en">AI menu only</translation>
+        <translation locale="zh-Hant">僅於 AI 選單顯示</translation>
+    </string>
+    <string name="gboard_custom_ai_tool_hide_unchanged">
+        <translation locale="en">Hide if unchanged</translation>
+        <translation locale="zh-Hant">無修改時隱藏</translation>
+    </string>
+    <string name="gboard_custom_ai_add_tool_title">
+        <translation locale="en">Add writing tool</translation>
+        <translation locale="zh-Hant">新增寫作工具</translation>
+    </string>
+    <string name="gboard_custom_ai_add_tool_summary">
+        <translation locale="en">Create a new tool with its own system prompt and icon.</translation>
+        <translation locale="zh-Hant">建立具有專屬系統提示詞與圖示的新工具。</translation>
+    </string>
+    <string name="gboard_custom_ai_reset_tools_title">
+        <translation locale="en">Reset default tools</translation>
+        <translation locale="zh-Hant">重設預設工具</translation>
+    </string>
+    <string name="gboard_custom_ai_reset_tools_summary">
+        <translation locale="en">Restore Grammar, Spelling, Rewrite, and Concise presets.</translation>
+        <translation locale="zh-Hant">恢復文法、拼字、改寫與精簡等預設工具。</translation>
+    </string>
+    <string name="gboard_custom_ai_reset_tools_confirm">
+        <translation locale="en">Replace all custom writing tools with the default presets? Your API key will not be changed.</translation>
+        <translation locale="zh-Hant">確定要以預設工具取代所有自訂寫作工具嗎？您的 API 金鑰不會受到影響。</translation>
+    </string>
+    <string name="gboard_custom_ai_section_behavior">
+        <translation locale="en">Behavior</translation>
+        <translation locale="zh-Hant">行為</translation>
+    </string>
+    <string name="gboard_custom_ai_collective_title">
+        <translation locale="en">Show collective AI button</translation>
+        <translation locale="zh-Hant">顯示整合 AI 按鈕</translation>
+    </string>
+    <string name="gboard_custom_ai_collective_summary">
+        <translation locale="en">Add one AI Writer button to the toolbar menu containing all your prompts.</translation>
+        <translation locale="zh-Hant">在工具列選單加入一個整合所有提示詞的 AI 寫作按鈕。</translation>
+    </string>
+    <string name="gboard_custom_ai_feedback_title">
+        <translation locale="en">When no issues are found</translation>
+        <translation locale="zh-Hant">未發現問題時</translation>
+    </string>
+    <string name="gboard_custom_ai_feedback_summary">
+        <translation locale="en">Choose feedback when text already matches a check tool.</translation>
+        <translation locale="zh-Hant">選擇文字沒有錯誤時的提示方式。</translation>
+    </string>
+    <string name="gboard_custom_ai_feedback_subtle">
+        <translation locale="en">Show brief checkmark (1.4s)</translation>
+        <translation locale="zh-Hant">短暫顯示「無問題」提示（1.4 秒）</translation>
+    </string>
+    <string name="gboard_custom_ai_feedback_silent">
+        <translation locale="en">Stay silent</translation>
+        <translation locale="zh-Hant">保持安靜不顯示</translation>
+    </string>
+    <string name="gboard_custom_ai_undo_title">
+        <translation locale="en">Show Undo chip</translation>
+        <translation locale="zh-Hant">取代後顯示復原按鈕</translation>
+    </string>
+    <string name="gboard_custom_ai_undo_summary">
+        <translation locale="en">Briefly offer one-tap Undo after replacing text.</translation>
+        <translation locale="zh-Hant">套用建議取代文字後，短暫顯示一鍵復原提示。</translation>
+    </string>
+    <string name="gboard_custom_ai_thinking_title">
+        <translation locale="en">Gemini thinking mode</translation>
+        <translation locale="zh-Hant">Gemini 思考模式</translation>
+    </string>
+    <string name="gboard_custom_ai_thinking_summary">
+        <translation locale="en">Off gives the fastest inline suggestions on Gemini 2.5 models.</translation>
+        <translation locale="zh-Hant">關閉可在 Gemini 2.5 模型上獲得最快的即時建議速度。</translation>
+    </string>
+    <string name="gboard_custom_ai_thinking_off">
+        <translation locale="en">Off (fastest)</translation>
+        <translation locale="zh-Hant">關閉（最快）</translation>
+    </string>
+    <string name="gboard_custom_ai_thinking_auto">
+        <translation locale="en">Auto</translation>
+        <translation locale="zh-Hant">自動</translation>
+    </string>
 </settings-text>

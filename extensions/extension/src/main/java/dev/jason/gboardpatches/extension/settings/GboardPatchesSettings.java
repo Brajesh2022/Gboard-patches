@@ -53,9 +53,18 @@ public final class GboardPatchesSettings {
 
     /** Runtime storage lookup: unavailable CE storage must preserve stock behavior. */
     public static SharedPreferences preferencesOrNull(Context context) {
-        if (!isUserUnlocked(context)) return null;
+        return preferencesOrNull(context, PREF_FILE);
+    }
+
+    /** Direct-Boot-guarded lookup for a named extension SharedPreferences file. */
+    public static SharedPreferences preferencesOrNull(Context context, String prefFile) {
+        if (!isUserUnlocked(context) || prefFile == null || prefFile.isEmpty()) return null;
         try {
-            return preferences(context);
+            Context applicationContext = context.getApplicationContext();
+            Context lookupContext = applicationContext != null ? applicationContext : context;
+            return lookupContext == null
+                    ? null
+                    : lookupContext.getSharedPreferences(prefFile, Context.MODE_PRIVATE);
         } catch (Throwable unavailable) {
             return null;
         }
@@ -78,8 +87,14 @@ public final class GboardPatchesSettings {
     /** Use this for new runtime settings; neither lookup nor value reads escape the guard. */
     public static <T> T readRuntimeSetting(Context context,
             Function<SharedPreferences, T> reader, T fallback) {
+        return readRuntimeSetting(context, PREF_FILE, reader, fallback);
+    }
+
+    /** Named-file variant for feature-scoped preferences with identical Direct-Boot guard. */
+    public static <T> T readRuntimeSetting(Context context, String prefFile,
+            Function<SharedPreferences, T> reader, T fallback) {
         try {
-            SharedPreferences preferences = preferencesOrNull(context);
+            SharedPreferences preferences = preferencesOrNull(context, prefFile);
             if (preferences == null) return fallback;
             T value = reader.apply(preferences);
             return value != null ? value : fallback;
