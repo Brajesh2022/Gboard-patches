@@ -1,11 +1,11 @@
 package dev.jason.gboardpatches.extension.keyboardnotes;
 
 import android.content.Context;
-import android.content.Intent;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
 
 /** Lifecycle and interaction coordinator for Keyboard Notes inside Gboard. */
@@ -13,13 +13,12 @@ public final class GboardKeyboardNotesRuntime {
     private static final long INSERT_TOAST_MS = 2_000L;
     private static final long DELETE_UNDO_TOAST_MS = 3_500L;
     private static final long NOTICE_TOAST_MS = 2_000L;
-    private static final long EDITOR_REOPEN_WINDOW_MS = 2_500L;
 
     private static final NotesEditorBridge BRIDGE = new NotesEditorBridge();
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
     private static Runnable pendingToastDismiss;
-    private static volatile long reopenAfterEditorUntilMs = 0L;
+    private static GboardInImeNoteSheet activeNoteSheet;
 
     private GboardKeyboardNotesRuntime() {
     }
@@ -29,7 +28,6 @@ public final class GboardKeyboardNotesRuntime {
         try {
             if (receiver instanceof InputMethodService ime) {
                 BRIDGE.begin(ime);
-                maybeReopenAfterEditor();
             }
         } catch (Throwable ignored) {
             end();
@@ -39,6 +37,12 @@ public final class GboardKeyboardNotesRuntime {
     public static void end() {
         try {
             cancelToastDismiss();
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                dismissNoteSheetSilently();
+            } else {
+                MAIN.post(GboardKeyboardNotesRuntime::dismissNoteSheetSilently);
+            }
+            NotesInputConnectionRouter.clearEditorField();
             FrameLayout host = BRIDGE.findInputAreaHost();
             if (host != null && Looper.myLooper() == Looper.getMainLooper()) {
                 GboardNotesPanelView.dismiss(host);
@@ -57,12 +61,28 @@ public final class GboardKeyboardNotesRuntime {
         }
     }
 
+    public static InputConnection wrapInputConnection(InputConnection original) {
+        try {
+            return NotesInputConnectionRouter.wrap(original);
+        } catch (Throwable ignored) {
+            return original;
+        }
+    }
+
+    public static EditorInfo wrapEditorInfo(EditorInfo original) {
+        try {
+            return NotesInputConnectionRouter.wrapEditorInfo(original);
+        } catch (Throwable ignored) {
+            return original;
+        }
+    }
+
     static void markReopenAfterEditor() {
-        reopenAfterEditorUntilMs = SystemClock.uptimeMillis() + EDITOR_REOPEN_WINDOW_MS;
+        // Retained for standalone Settings Activity compatibility; IME flow is purely in-window.
     }
 
     static void clearReopenAfterEditor() {
-        reopenAfterEditorUntilMs = 0L;
+        // Retained for standalone Settings Activity compatibility; IME flow is purely in-window.
     }
 
     public static void onAccessPointClicked() {
@@ -85,43 +105,66 @@ public final class GboardKeyboardNotesRuntime {
                 dismissPanel(host);
                 return;
             }
-            // Single-tap Notes icon opens a blank note directly for zero-friction capture.
-            launchEditor(context, host, null);
+            if (activeNoteSheet != null && activeNoteSheet.isShowing()) {
+                dismissNoteSheetSilently();
+                return;
+            }
+            // Single-tap Notes icon opens a blank note directly above Gboard with zero Activity jump.
+            openInImeEditor(context, host, null);
         } catch (Throwable ignored) {
             // Access Point callbacks must fail closed.
         }
     }
 
-    private static void maybeReopenAfterEditor() {
-        long deadline = reopenAfterEditorUntilMs;
-        if (deadline <= 0L) {
+    private static void openInImeEditor(Context context, FrameLayout host, String noteId) {
+        dismissNoteSheetSilently();
+        dismissPanel(host);
+        InputMethodService ime = BRIDGE.service();
+        if (ime == null) {
             return;
         }
-        reopenAfterEditorUntilMs = 0L;
-        if (SystemClock.uptimeMillis() > deadline) {
-            return;
-        }
-        final long expectedGeneration = BRIDGE.currentGeneration();
-        MAIN.post(() -> {
+        KeyboardNote existing = noteId != null
+                ? GboardKeyboardNotesSettings.snapshot(context).findNote(noteId) : null;
+        activeNoteSheet = GboardInImeNoteSheet.show(
+                context,
+                ime,
+                host,
+                existing,
+                new GboardInImeNoteSheet.Listener() {
+                    @Override
+                    public void onOpenNotesMenu() {
+                        activeNoteSheet = null;
+                        GboardKeyboardNotesSettings.Snapshot refreshed =
+                                GboardKeyboardNotesSettings.snapshot(context);
+                        openPanel(host, context, refreshed, false);
+                    }
+
+                    @Override
+                    public void onCloseToKeyboard() {
+                        activeNoteSheet = null;
+                    }
+
+                    @Override
+                    public void onDeleted() {
+                        activeNoteSheet = null;
+                        GboardKeyboardNotesSettings.Snapshot refreshed =
+                                GboardKeyboardNotesSettings.snapshot(context);
+                        openPanel(host, context, refreshed, false);
+                        showTimedToast(host, "Note deleted", null, null, NOTICE_TOAST_MS);
+                    }
+                });
+    }
+
+    private static void dismissNoteSheetSilently() {
+        GboardInImeNoteSheet sheet = activeNoteSheet;
+        activeNoteSheet = null;
+        if (sheet != null) {
             try {
-                if (expectedGeneration != BRIDGE.currentGeneration()) {
-                    return;
-                }
-                Context context = BRIDGE.context();
-                FrameLayout host = BRIDGE.findInputAreaHost();
-                if (context == null || host == null) {
-                    return;
-                }
-                GboardKeyboardNotesSettings.Snapshot settings =
-                        GboardKeyboardNotesSettings.snapshot(context);
-                if (!settings.enabled) {
-                    return;
-                }
-                openPanel(host, context, settings, false);
+                sheet.saveAndDismissSilently();
             } catch (Throwable ignored) {
-                // Fail closed.
+                // Safe teardown.
             }
-        });
+        }
     }
 
     private static void openPanel(FrameLayout host, Context context,
@@ -139,7 +182,7 @@ public final class GboardKeyboardNotesRuntime {
 
             @Override
             public void onCreateNew() {
-                launchEditor(context, host, null);
+                openInImeEditor(context, host, null);
             }
 
             @Override
@@ -184,14 +227,13 @@ public final class GboardKeyboardNotesRuntime {
                     dismissPanel(host);
                     return;
                 }
-                showTimedToast(host, "Inserted", "Undo", () -> {
-                    BRIDGE.undoInsert(undo);
-                }, INSERT_TOAST_MS);
+                showTimedToast(host, "Inserted", "Undo", () -> BRIDGE.undoInsert(undo),
+                        INSERT_TOAST_MS);
             }
 
             @Override
             public void onEdit(KeyboardNote note) {
-                launchEditor(context, host, note.id);
+                openInImeEditor(context, host, note.id);
             }
 
             @Override
@@ -233,16 +275,6 @@ public final class GboardKeyboardNotesRuntime {
                 }, DELETE_UNDO_TOAST_MS);
             }
         };
-    }
-
-    private static void launchEditor(Context context, FrameLayout host, String noteId) {
-        try {
-            dismissPanel(host);
-            Intent intent = GboardNotesEditorActivity.createLaunchIntent(context, noteId, true);
-            context.startActivity(intent);
-        } catch (Throwable ignored) {
-            // Fail closed if Activity launch is blocked by system state.
-        }
     }
 
     private static void showTimedToast(FrameLayout host, String message, String actionLabel,

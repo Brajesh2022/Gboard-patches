@@ -53,6 +53,14 @@ class GboardKeyboardNotesPatchContractTest {
             "()V",
             RuntimeAbiCatalog.abi(RuntimeCallId.KEYBOARD_NOTES_END).descriptor,
         )
+        assertEquals(
+            "(Landroid/view/inputmethod/InputConnection;)Landroid/view/inputmethod/InputConnection;",
+            RuntimeAbiCatalog.abi(RuntimeCallId.KEYBOARD_NOTES_WRAP_INPUT_CONNECTION).descriptor,
+        )
+        assertEquals(
+            "(Landroid/view/inputmethod/EditorInfo;)Landroid/view/inputmethod/EditorInfo;",
+            RuntimeAbiCatalog.abi(RuntimeCallId.KEYBOARD_NOTES_WRAP_EDITOR_INFO).descriptor,
+        )
     }
 
     @Test

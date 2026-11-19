@@ -7,10 +7,12 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.text.InputType;
+import android.view.KeyEvent;
 import android.view.inputmethod.BaseInputConnection;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.ExtractedText;
 import android.view.inputmethod.ExtractedTextRequest;
+import android.view.inputmethod.InputConnection;
 
 import org.junit.Test;
 import org.junit.runner.RunWith;
@@ -149,6 +151,41 @@ public final class KeyboardNotesTest {
 
         assertNull(GboardKeyboardNotesSettings.applyDelete(
                 Collections.<KeyboardNote>emptyList(), "missing"));
+    }
+
+    @Test
+    public void inputConnectionRouterRedirectsTypingWithoutLeakingToHostApp() {
+        var context = RuntimeEnvironment.getApplication();
+        FakeInputConnection hostIc = new FakeInputConnection("WhatsApp msg", "");
+        InputConnection wrapped = NotesInputConnectionRouter.wrap(hostIc);
+        assertEquals(hostIc, NotesInputConnectionRouter.unwrapHost(wrapped));
+
+        // When no note field is attached, typing goes to WhatsApp host IC.
+        wrapped.commitText("!", 1);
+        assertEquals("WhatsApp msg!", hostIc.buffer.toString());
+
+        // Attach in-IME note EditText: typing, backspace, and Enter go strictly to note field.
+        InImeEditText noteField = new InImeEditText(context, 0xFF0B57D0);
+        NotesInputConnectionRouter.attachEditorField(noteField, null, null);
+        try {
+            assertTrue(NotesInputConnectionRouter.isOverrideActive());
+            wrapped.commitText("Buy milk", 1);
+            wrapped.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DEL));
+            wrapped.commitText("k", 1);
+            wrapped.sendKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER));
+            wrapped.commitText("Eggs", 1);
+
+            assertEquals("Buy milk\nEggs", noteField.getText().toString());
+            // Host app (WhatsApp) must remain completely untouched.
+            assertEquals("WhatsApp msg!", hostIc.buffer.toString());
+        } finally {
+            NotesInputConnectionRouter.clearEditorField();
+        }
+
+        // After closing the in-IME editor, cached wrapped IC immediately routes back to WhatsApp.
+        assertFalse(NotesInputConnectionRouter.isOverrideActive());
+        wrapped.commitText(" ok", 1);
+        assertEquals("WhatsApp msg! ok", hostIc.buffer.toString());
     }
 
     private static List<String> ids(List<KeyboardNote> notes) {

@@ -119,7 +119,8 @@ public final class NotesEditorBridge {
         if (service == null) {
             return null;
         }
-        InputConnection connection = service.getCurrentInputConnection();
+        InputConnection connection =
+                NotesInputConnectionRouter.unwrapHost(service.getCurrentInputConnection());
         if (connection == null) {
             return null;
         }
@@ -154,7 +155,8 @@ public final class NotesEditorBridge {
         if (service == null) {
             return false;
         }
-        InputConnection connection = service.getCurrentInputConnection();
+        InputConnection connection =
+                NotesInputConnectionRouter.unwrapHost(service.getCurrentInputConnection());
         if (connection == null) {
             return false;
         }
@@ -193,7 +195,8 @@ public final class NotesEditorBridge {
         if (isPasswordEditor(info)) {
             return CaptureResult.passwordBlocked();
         }
-        InputConnection connection = service.getCurrentInputConnection();
+        InputConnection connection =
+                NotesInputConnectionRouter.unwrapHost(service.getCurrentInputConnection());
         if (connection == null) {
             return CaptureResult.empty();
         }
