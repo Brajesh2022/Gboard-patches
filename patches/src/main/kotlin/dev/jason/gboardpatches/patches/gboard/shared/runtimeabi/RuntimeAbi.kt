@@ -33,6 +33,8 @@ internal enum class RuntimeCallId(internal val encodedAbi: String) {
     EDITING_ACCESS_POINTS_END("Ldev/jason/gboardpatches/extension/editingaccesspoints/GboardEditingAccessPointsRuntime;->end()V"),
     CUSTOM_AI_WRITER_START("Ldev/jason/gboardpatches/extension/customaiwriter/GboardCustomAiWriterRuntime;->start(Ljava/lang/Object;)V"),
     CUSTOM_AI_WRITER_END("Ldev/jason/gboardpatches/extension/customaiwriter/GboardCustomAiWriterRuntime;->end()V"),
+    KEYBOARD_NOTES_START("Ldev/jason/gboardpatches/extension/keyboardnotes/GboardKeyboardNotesRuntime;->start(Ljava/lang/Object;)V"),
+    KEYBOARD_NOTES_END("Ldev/jason/gboardpatches/extension/keyboardnotes/GboardKeyboardNotesRuntime;->end()V"),
     ACCESS_POINT_COUNT_RUNTIME_APPLY_FLAG_VALUE("Ldev/jason/gboardpatches/extension/accesspointcount/GboardAccessPointCountRuntime;->applyFlagValue(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;"),
     ACCESSIBILITY_LAYOUT_RUNTIME_APPLY_OVERRIDDEN_FLAG_VALUE("Ldev/jason/gboardpatches/extension/accessibilitylayout/GboardAccessibilityLayoutRuntime;->applyOverriddenFlagValue(Ljava/lang/String;Ljava/lang/Object;)Ljava/lang/Object;"),
     ACCESS_POINT_CONTRIBUTIONS_AFTER_CONTROLLER_CREATED("Ldev/jason/gboardpatches/extension/accesspoint/GboardAccessPointContributionsRuntime;->afterControllerCreated(Ljava/lang/Object;Landroid/content/Context;)V"),

@@ -5,6 +5,10 @@ import app.morphe.patcher.patch.Patch
 import dev.jason.gboardpatches.patches.gboard.features.customaiwriter.gboardCustomAiWriterFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.customaiwriter.gboardCustomAiWriterLifecyclePatch
 import dev.jason.gboardpatches.patches.gboard.features.customaiwriter.gboardCustomAiWriterResourcePatch
+import dev.jason.gboardpatches.patches.gboard.features.keyboardnotes.gboardKeyboardNotesFeatureMarkerPatch
+import dev.jason.gboardpatches.patches.gboard.features.keyboardnotes.gboardKeyboardNotesLifecyclePatch
+import dev.jason.gboardpatches.patches.gboard.features.keyboardnotes.gboardKeyboardNotesManifestPatch
+import dev.jason.gboardpatches.patches.gboard.features.keyboardnotes.gboardKeyboardNotesResourcePatch
 import dev.jason.gboardpatches.patches.gboard.features.editingaccesspoints.gboardEditingAccessPointsFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.editingaccesspoints.gboardEditingAccessPointsLifecyclePatch
 import app.morphe.patcher.patch.ResourcePatchBuilder
@@ -259,6 +263,25 @@ val gboardCustomAiWriterPatch = gboardPublicResourcePatch(
         gboardCustomAiWriterFeatureMarkerPatch,
         gboardCustomAiWriterResourcePatch,
         gboardCustomAiWriterLifecyclePatch,
+        gboardAccessPointContributions1803Patch,
+    )
+}
+
+@Suppress("unused")
+val gboardKeyboardNotesPatch = gboardPublicResourcePatch(
+    featureId = "keyboard_notes",
+    name = "Keyboard Notes",
+    description = "在鍵盤內新增可永久保存、直接編輯與一鍵插入的極簡筆記面板。\n" +
+        "Add a persistent, directly editable minimalist Notes panel right inside Gboard.",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_GBOARD)
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardKeyboardNotesFeatureMarkerPatch,
+        gboardKeyboardNotesResourcePatch,
+        gboardKeyboardNotesManifestPatch,
+        gboardKeyboardNotesLifecyclePatch,
         gboardAccessPointContributions1803Patch,
     )
 }
@@ -902,6 +925,7 @@ object GboardPublishedPatchCatalog {
         gboardFloatingWebSearchPatch,
         gboardEditingAccessPointsPatch,
         gboardCustomAiWriterPatch,
+        gboardKeyboardNotesPatch,
         gboardSimpleCalculatorPatch,
         gboardSwipeDismissPatch,
         gboardAdvancedVoiceTypingPatch,

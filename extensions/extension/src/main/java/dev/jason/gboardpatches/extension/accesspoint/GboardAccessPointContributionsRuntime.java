@@ -4,6 +4,7 @@ import android.content.Context;
 import android.util.Log;
 import dev.jason.gboardpatches.extension.customaiwriter.GboardCustomAiWriterAccessPointContribution;
 import dev.jason.gboardpatches.extension.editingaccesspoints.GboardEditingAccessPointsContribution;
+import dev.jason.gboardpatches.extension.keyboardnotes.GboardKeyboardNotesAccessPointContribution;
 
 import java.lang.reflect.Field;
 import java.util.Set;
@@ -53,6 +54,14 @@ public final class GboardAccessPointContributionsRuntime {
         } catch (Throwable failure) {
             logFailure("Custom AI Writer catalog contribution failed", failure);
         }
+        try {
+            if (hasFeature(context, GboardPatchesFeatureAvailability.FEATURE_KEYBOARD_NOTES)) {
+                result = GboardKeyboardNotesAccessPointContribution.INSTANCE
+                        .extendOrderCatalog(context, result);
+            }
+        } catch (Throwable failure) {
+            logFailure("Keyboard Notes catalog contribution failed", failure);
+        }
         return result;
     }
 
@@ -93,6 +102,13 @@ public final class GboardAccessPointContributionsRuntime {
             }
         } catch (Throwable failure) {
             logFailure("Custom AI Writer controller contribution failed", failure);
+        }
+        try {
+            if (hasFeature(context, GboardPatchesFeatureAvailability.FEATURE_KEYBOARD_NOTES)) {
+                GboardKeyboardNotesAccessPointContribution.INSTANCE.register(controller, context);
+            }
+        } catch (Throwable failure) {
+            logFailure("Keyboard Notes controller contribution failed", failure);
         }
     }
 

@@ -31,6 +31,7 @@ import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeSettings;
 import dev.jason.gboardpatches.extension.webclipboard.WebClipboardPreferences;
 import dev.jason.gboardpatches.extension.writingtools.GboardAiWritingToolsSettings;
 import dev.jason.gboardpatches.extension.customaiwriter.GboardCustomAiWriterSettings;
+import dev.jason.gboardpatches.extension.keyboardnotes.GboardKeyboardNotesSettings;
 import dev.jason.gboardpatches.extension.zhuyinbottomrow.GboardZhuyinBottomRowWeightSettings;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
 import dev.jason.gboardpatches.extension.spacebarlogo.GboardSpacebarLogoSettings;
@@ -88,6 +89,8 @@ public final class GboardPatchesBackupManager {
                     GboardAiWritingToolsSettings.PREF_FILE, null),
             new BackupModuleDescriptor("gboard-patches.custom-ai-writer",
                     "Custom AI Writing Tools", GboardCustomAiWriterSettings.PREF_FILE, null),
+            new BackupModuleDescriptor("gboard-patches.keyboard-notes",
+                    "Keyboard Notes", GboardKeyboardNotesSettings.PREF_FILE, null),
             new BackupModuleDescriptor("gboard-patches.clipboard-content-limit",
                     "Clipboard content limit", GboardClipboardContentLimitSettings.PREF_FILE,
                     null),

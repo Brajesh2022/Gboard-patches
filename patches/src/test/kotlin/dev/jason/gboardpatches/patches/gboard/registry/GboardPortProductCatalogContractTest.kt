@@ -698,6 +698,7 @@ class GboardPortProductCatalogContractTest {
             "incognito_mode_toggle" to "version-sensitive",
             "inline_suggestions" to "version-sensitive",
             "key_shape_selection" to "version-sensitive",
+            "keyboard_notes" to "version-sensitive",
             "keypress_haptics" to "version-sensitive",
             "lan_ftp_server" to "version-neutral-extension",
             "latin_globe_key_ignore_interval" to "version-sensitive",
