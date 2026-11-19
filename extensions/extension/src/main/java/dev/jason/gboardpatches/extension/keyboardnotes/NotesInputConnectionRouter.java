@@ -154,7 +154,7 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         }
     }
 
-    static void notifyFieldCursorMoved(InImeEditText field, int selStart, int selEnd) {
+    public static void notifyFieldCursorMoved(InImeEditText field, int selStart, int selEnd) {
         SelectionSyncCallback callback;
         int prevStart;
         int prevEnd;

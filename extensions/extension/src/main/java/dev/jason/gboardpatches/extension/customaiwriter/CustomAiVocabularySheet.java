@@ -345,7 +345,7 @@ final class CustomAiVocabularySheet {
 
                 @Override
                 public void onCursorOrTextChanged(InImeEditText field, int selStart, int selEnd) {
-                    // Selection sync is handled by NotesInputConnectionRouter.
+                    NotesInputConnectionRouter.notifyFieldCursorMoved(field, selStart, selEnd);
                 }
             });
             searchInput.addTextChangedListener(new TextWatcher() {

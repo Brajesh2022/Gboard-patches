@@ -268,6 +268,41 @@ public final class KeyboardNotesTest {
         }
     }
 
+    @Test
+    public void inImeEditTextSelectsWordsAndHandlesUnicodeBoundaries() {
+        int[] english = InImeEditText.findWordBounds("Hello world!", 7);
+        assertNotNull(english);
+        assertEquals("world", "Hello world!".substring(english[0], english[1]));
+
+        // Offset right at trailing space after word still selects the word.
+        int[] trailing = InImeEditText.findWordBounds("Hello world", 5);
+        assertNotNull(trailing);
+        assertEquals("Hello", "Hello world".substring(trailing[0], trailing[1]));
+
+        // Internal apostrophes stay intact.
+        int[] contraction = InImeEditText.findWordBounds("I don't mind", 4);
+        assertNotNull(contraction);
+        assertEquals("don't", "I don't mind".substring(contraction[0], contraction[1]));
+
+        // Devanagari combining marks stay attached to their word.
+        String hindi = "मैं स्कूल जाता हूँ";
+        int[] devanagari = InImeEditText.findWordBounds(hindi, 6);
+        assertNotNull(devanagari);
+        assertEquals("स्कूल", hindi.substring(devanagari[0], devanagari[1]));
+
+        // InImeEditText selection state toggles cleanly.
+        InImeEditText field = new InImeEditText(RuntimeEnvironment.getApplication(), 0xFF1A73E8);
+        field.setText("Quick brown fox");
+        field.setActiveField(true);
+        assertTrue(field.selectWordAtOffset(8));
+        assertTrue(field.hasTextSelection());
+        assertEquals("brown", field.getText().subSequence(
+                field.getSelectionStart(), field.getSelectionEnd()).toString());
+
+        field.collapseSelectionToEnd();
+        assertFalse(field.hasTextSelection());
+    }
+
     private static List<String> ids(List<KeyboardNote> notes) {
         String[] result = new String[notes.size()];
         for (int i = 0; i < notes.size(); i++) {

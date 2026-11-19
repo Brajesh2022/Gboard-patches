@@ -62,8 +62,10 @@ final class GboardInImeNoteSheet {
 
     private PopupWindow popup;
     private FrameLayout sheetContainer;
+    private LinearLayout selectionBar;
     private InImeEditText titleInput;
     private InImeEditText bodyInput;
+    private InImeEditText focusedField;
     private NotesScrollContainer editorScroll;
     private Runnable dismissToastRunnable;
     private int maxEditorHeightPx;
@@ -240,6 +242,13 @@ final class GboardInImeNoteSheet {
             hairlineLp.setMargins(dp(8), dp(2), dp(8), dp(4));
             content.addView(hairline, hairlineLp);
 
+            selectionBar = buildSelectionActionBar();
+            selectionBar.setVisibility(View.GONE);
+            LinearLayout.LayoutParams selBarLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            selBarLp.setMargins(dp(6), dp(2), dp(6), dp(4));
+            content.addView(selectionBar, selBarLp);
+
             editorScroll = new NotesScrollContainer(context, palette);
             bodyInput = new InImeEditText(context, palette.accentTint);
             bodyInput.setBackground(null);
@@ -254,7 +263,7 @@ final class GboardInImeNoteSheet {
             bodyInput.setInputType(InputType.TYPE_CLASS_TEXT
                     | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                     | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            bodyInput.setPadding(dp(12), dp(6), dp(16), dp(12));
+            bodyInput.setPadding(dp(12), dp(6), dp(16), dp(24));
             if (existing != null && !existing.body.isEmpty()) {
                 bodyInput.setText(existing.body);
                 bodyInput.setSelection(existing.body.length());
@@ -269,6 +278,7 @@ final class GboardInImeNoteSheet {
                 @Override
                 public void onCursorOrTextChanged(InImeEditText field, int selStart, int selEnd) {
                     NotesInputConnectionRouter.notifyFieldCursorMoved(field, selStart, selEnd);
+                    updateSelectionActionBar();
                     if (field == bodyInput) {
                         ensureBodyCursorVisible();
                     }
@@ -485,9 +495,11 @@ final class GboardInImeNoteSheet {
         if (finished || field == null) {
             return null;
         }
+        focusedField = field;
         boolean isTitle = field == titleInput;
         titleInput.setActiveField(isTitle);
         bodyInput.setActiveField(!isTitle);
+        updateSelectionActionBar();
         Runnable nextField = isTitle ? () -> activateField(bodyInput) : null;
         return NotesInputConnectionRouter.attachEditorField(
                 field,
@@ -500,6 +512,174 @@ final class GboardInImeNoteSheet {
                         // Ignore decoder sync errors.
                     }
                 });
+    }
+
+    @SuppressLint("SetTextI18n")
+    private LinearLayout buildSelectionActionBar() {
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(roundedStroke(
+                palette.cardSurface, palette.hairlineStroke, dp(16), dp(1)));
+        bar.setPadding(dp(4), dp(2), dp(4), dp(2));
+
+        bar.addView(buildSelectionChip("Cut", this::cutSelectedText));
+        bar.addView(buildSelectionChip("Copy", this::copySelectedText));
+        bar.addView(buildSelectionChip("Paste", this::pasteClipboardIntoField));
+        bar.addView(buildSelectionChip("Select all", this::selectAllInActiveField));
+        return bar;
+    }
+
+    private TextView buildSelectionChip(String label, Runnable action) {
+        TextView chip = new TextView(context);
+        chip.setText(label);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        chip.setTextColor(palette.primaryText);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setPadding(dp(10), 0, dp(10), 0);
+        chip.setBackground(rippleRounded(0x00000000, palette.ripple, dp(13)));
+        chip.setClickable(true);
+        chip.setFocusable(true);
+        chip.setOnClickListener(v -> {
+            if (action != null) {
+                action.run();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                0, dp(30), 1f);
+        chip.setLayoutParams(lp);
+        return chip;
+    }
+
+    private void updateSelectionActionBar() {
+        if (selectionBar == null) {
+            return;
+        }
+        InImeEditText field = activeEditField();
+        boolean show = field != null && field.hasTextSelection();
+        int desired = show ? View.VISIBLE : View.GONE;
+        if (selectionBar.getVisibility() != desired) {
+            selectionBar.setVisibility(desired);
+        }
+    }
+
+    private InImeEditText activeEditField() {
+        if (focusedField != null) {
+            return focusedField;
+        }
+        return bodyInput;
+    }
+
+    private void cutSelectedText() {
+        InImeEditText field = activeEditField();
+        if (field == null || !field.hasTextSelection()) {
+            return;
+        }
+        Editable editable = field.getText();
+        if (editable == null) {
+            return;
+        }
+        int start = Math.max(0, Math.min(field.getSelectionStart(), field.getSelectionEnd()));
+        int end = Math.min(editable.length(),
+                Math.max(field.getSelectionStart(), field.getSelectionEnd()));
+        if (start >= end) {
+            return;
+        }
+        String selected = editable.subSequence(start, end).toString();
+        copyPlainTextToClipboard(selected);
+        editable.delete(start, end);
+        field.setSelection(start);
+        updateSelectionActionBar();
+        showInlineToast("Cut");
+    }
+
+    private void copySelectedText() {
+        InImeEditText field = activeEditField();
+        if (field == null || !field.hasTextSelection()) {
+            return;
+        }
+        Editable editable = field.getText();
+        if (editable == null) {
+            return;
+        }
+        int start = Math.max(0, Math.min(field.getSelectionStart(), field.getSelectionEnd()));
+        int end = Math.min(editable.length(),
+                Math.max(field.getSelectionStart(), field.getSelectionEnd()));
+        if (start >= end) {
+            return;
+        }
+        String selected = editable.subSequence(start, end).toString();
+        if (copyPlainTextToClipboard(selected)) {
+            field.setSelection(end);
+            updateSelectionActionBar();
+            showInlineToast("Copied");
+        }
+    }
+
+    private void pasteClipboardIntoField() {
+        InImeEditText field = activeEditField();
+        if (field == null) {
+            return;
+        }
+        Editable editable = field.getText();
+        if (editable == null) {
+            return;
+        }
+        String clipText = readClipboardText();
+        if (clipText == null || clipText.isEmpty()) {
+            showInlineToast("Clipboard empty");
+            return;
+        }
+        int start = Math.max(0, Math.min(field.getSelectionStart(), field.getSelectionEnd()));
+        int end = Math.min(editable.length(),
+                Math.max(field.getSelectionStart(), field.getSelectionEnd()));
+        editable.replace(start, end, clipText);
+        field.setSelection(start + clipText.length());
+        updateSelectionActionBar();
+    }
+
+    private void selectAllInActiveField() {
+        InImeEditText field = activeEditField();
+        if (field == null || field.length() == 0) {
+            return;
+        }
+        field.setSelection(0, field.length());
+        updateSelectionActionBar();
+    }
+
+    private boolean copyPlainTextToClipboard(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        try {
+            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("Note", text));
+                return true;
+            }
+        } catch (Throwable ignored) {
+            // Fail closed.
+        }
+        return false;
+    }
+
+    private String readClipboardText() {
+        try {
+            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+            if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                return null;
+            }
+            ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) {
+                return null;
+            }
+            CharSequence text = clip.getItemAt(0).coerceToText(context);
+            return text == null ? null : text.toString();
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private int findVisibleGboardTop(FrameLayout host) {
@@ -744,6 +924,15 @@ final class GboardInImeNoteSheet {
                 radiusPx, radiusPx, radiusPx, radiusPx,
                 0f, 0f, 0f, 0f
         });
+        drawable.setStroke(strokeWidthPx, strokeColor);
+        return drawable;
+    }
+
+    private GradientDrawable roundedStroke(int fillColor, int strokeColor,
+            int radiusPx, int strokeWidthPx) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fillColor);
+        drawable.setCornerRadius(radiusPx);
         drawable.setStroke(strokeWidthPx, strokeColor);
         return drawable;
     }

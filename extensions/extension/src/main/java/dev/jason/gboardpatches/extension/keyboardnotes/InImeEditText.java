@@ -3,19 +3,27 @@ package dev.jason.gboardpatches.extension.keyboardnotes;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.Editable;
 import android.text.Layout;
 import android.text.Selection;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.ViewConfiguration;
+import android.view.ViewParent;
 import android.widget.EditText;
 
 /**
  * EditText tuned for hosting inside a non-focusable IME PopupWindow.
- * Positions the cursor cleanly on tap and draws a crisp Material 3 blinking caret even
- * without Android window focus, keeping Gboard's keyboard underneath 100% active.
+ * Positions the cursor cleanly on tap, draws a crisp Material 3 blinking caret, and provides
+ * native-grade long-press/double-tap word selection with translucent selection highlight and
+ * draggable Material 3 teardrop selection handles — all without taking Android window focus so
+ * Gboard underneath remains 100% active.
  */
 public final class InImeEditText extends EditText {
     public interface CursorListener {
@@ -25,12 +33,28 @@ public final class InImeEditText extends EditText {
     }
 
     private static final long BLINK_INTERVAL_MS = 530L;
+    private static final int DRAG_NONE = 0;
+    private static final int DRAG_START_HANDLE = 1;
+    private static final int DRAG_END_HANDLE = 2;
+    private static final int DRAG_LONG_PRESS_EXTEND = 3;
 
     private final Paint caretPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint selectionPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint handlePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF highlightRect = new RectF();
+    private final Path handlePath = new Path();
     private final float caretWidthPx;
+    private final float selectionCornerPx;
+    private final float handleRadiusPx;
+    private final float handleHitRadiusPx;
+    private final float handleDragLiftPx;
     private final int touchSlop;
-    private final Handler blinkHandler = new Handler(Looper.getMainLooper());
+    private final int doubleTapSlop;
+    private final long longPressTimeoutMs;
+    private final long doubleTapTimeoutMs;
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Runnable blinkRunnable;
+    private final Runnable longPressRunnable;
 
     private boolean activeField;
     private boolean caretVisible = true;
@@ -38,18 +62,43 @@ public final class InImeEditText extends EditText {
     private float downX;
     private float downY;
     private boolean movedDuringTouch;
+    private int dragMode = DRAG_NONE;
+    private int dragAnchorStart;
+    private int dragAnchorEnd;
+    private long lastTapUpTimeMs;
+    private float lastTapUpX;
+    private float lastTapUpY;
 
     public InImeEditText(Context context, int caretColor) {
         super(context);
         float density = context.getResources().getDisplayMetrics().density;
         this.caretWidthPx = Math.max(2f, 2f * density);
-        this.touchSlop = ViewConfiguration.get(context).getScaledTouchSlop();
+        this.selectionCornerPx = 3f * density;
+        this.handleRadiusPx = 7.5f * density;
+        this.handleHitRadiusPx = 28f * density;
+        this.handleDragLiftPx = 14f * density;
+        ViewConfiguration vc = ViewConfiguration.get(context);
+        this.touchSlop = vc.getScaledTouchSlop();
+        this.doubleTapSlop = vc.getScaledDoubleTapSlop();
+        this.longPressTimeoutMs = ViewConfiguration.getLongPressTimeout();
+        this.doubleTapTimeoutMs = ViewConfiguration.getDoubleTapTimeout();
 
         caretPaint.setColor(caretColor);
         caretPaint.setStyle(Paint.Style.FILL);
 
+        selectionPaint.setColor(Color.argb(
+                0x46,
+                Color.red(caretColor),
+                Color.green(caretColor),
+                Color.blue(caretColor)));
+        selectionPaint.setStyle(Paint.Style.FILL);
+
+        handlePaint.setColor(caretColor);
+        handlePaint.setStyle(Paint.Style.FILL);
+
         setShowSoftInputOnFocus(false);
         setCursorVisible(false);
+        setHighlightColor(Color.TRANSPARENT);
         setLongClickable(false);
 
         this.blinkRunnable = new Runnable() {
@@ -60,9 +109,10 @@ public final class InImeEditText extends EditText {
                 }
                 caretVisible = !caretVisible;
                 invalidate();
-                blinkHandler.postDelayed(this, BLINK_INTERVAL_MS);
+                mainHandler.postDelayed(this, BLINK_INTERVAL_MS);
             }
         };
+        this.longPressRunnable = this::performLongPressWordSelection;
     }
 
     public void setCursorListener(CursorListener listener) {
@@ -77,13 +127,15 @@ public final class InImeEditText extends EditText {
             return;
         }
         this.activeField = active;
-        blinkHandler.removeCallbacks(blinkRunnable);
+        mainHandler.removeCallbacks(blinkRunnable);
+        mainHandler.removeCallbacks(longPressRunnable);
         if (active) {
             requestFocus();
             caretVisible = true;
-            blinkHandler.postDelayed(blinkRunnable, BLINK_INTERVAL_MS);
+            mainHandler.postDelayed(blinkRunnable, BLINK_INTERVAL_MS);
         } else {
             caretVisible = false;
+            collapseSelectionToEnd();
         }
         invalidate();
     }
@@ -92,14 +144,32 @@ public final class InImeEditText extends EditText {
         return activeField;
     }
 
+    public boolean hasTextSelection() {
+        int start = getSelectionStart();
+        int end = getSelectionEnd();
+        return start >= 0 && end >= 0 && start != end;
+    }
+
+    public void collapseSelectionToEnd() {
+        Editable text = getText();
+        if (text == null) {
+            return;
+        }
+        int start = getSelectionStart();
+        int end = getSelectionEnd();
+        if (start != end && end >= 0) {
+            Selection.setSelection(text, Math.max(0, Math.min(end, text.length())));
+        }
+    }
+
     public void resetCaretBlink() {
         if (!activeField) {
             return;
         }
-        blinkHandler.removeCallbacks(blinkRunnable);
+        mainHandler.removeCallbacks(blinkRunnable);
         caretVisible = true;
         invalidate();
-        blinkHandler.postDelayed(blinkRunnable, BLINK_INTERVAL_MS);
+        mainHandler.postDelayed(blinkRunnable, BLINK_INTERVAL_MS);
     }
 
     public int cursorLineBottomPx() {
@@ -124,7 +194,8 @@ public final class InImeEditText extends EditText {
 
     @Override
     protected void onDetachedFromWindow() {
-        blinkHandler.removeCallbacks(blinkRunnable);
+        mainHandler.removeCallbacks(blinkRunnable);
+        mainHandler.removeCallbacks(longPressRunnable);
         super.onDetachedFromWindow();
     }
 
@@ -150,29 +221,88 @@ public final class InImeEditText extends EditText {
     @SuppressLint("ClickableViewAccessibility")
     public boolean onTouchEvent(MotionEvent event) {
         switch (event.getActionMasked()) {
-            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_DOWN: {
                 downX = event.getX();
                 downY = event.getY();
                 movedDuringTouch = false;
-                return true;
-            case MotionEvent.ACTION_MOVE:
-                if (Math.hypot(event.getX() - downX, event.getY() - downY) > touchSlop) {
-                    movedDuringTouch = true;
-                }
-                return !movedDuringTouch;
-            case MotionEvent.ACTION_UP:
-                if (!movedDuringTouch) {
-                    int offset = getOffsetForPosition(event.getX(), event.getY());
-                    int clamped = Math.max(0, Math.min(offset, length()));
-                    if (getText() != null) {
-                        Selection.setSelection(getText(), clamped);
-                    }
+                mainHandler.removeCallbacks(longPressRunnable);
+
+                int hitHandle = hitTestSelectionHandle(downX, downY);
+                if (hitHandle != DRAG_NONE) {
+                    dragMode = hitHandle;
+                    int s = Math.max(0, getSelectionStart());
+                    int e = Math.max(0, getSelectionEnd());
+                    dragAnchorStart = Math.min(s, e);
+                    dragAnchorEnd = Math.max(s, e);
+                    disallowParentIntercept(true);
                     if (cursorListener != null) {
                         cursorListener.onFieldTapped(this);
+                    }
+                    return true;
+                }
+
+                dragMode = DRAG_NONE;
+                if (length() > 0) {
+                    mainHandler.postDelayed(longPressRunnable, longPressTimeoutMs);
+                }
+                return true;
+            }
+            case MotionEvent.ACTION_MOVE: {
+                if (dragMode == DRAG_START_HANDLE || dragMode == DRAG_END_HANDLE) {
+                    updateHandleDrag(event.getX(), event.getY());
+                    return true;
+                }
+                if (dragMode == DRAG_LONG_PRESS_EXTEND) {
+                    updateLongPressExtend(event.getX(), event.getY());
+                    return true;
+                }
+                if (Math.hypot(event.getX() - downX, event.getY() - downY) > touchSlop) {
+                    movedDuringTouch = true;
+                    mainHandler.removeCallbacks(longPressRunnable);
+                }
+                return !movedDuringTouch;
+            }
+            case MotionEvent.ACTION_UP: {
+                mainHandler.removeCallbacks(longPressRunnable);
+                if (dragMode != DRAG_NONE) {
+                    dragMode = DRAG_NONE;
+                    disallowParentIntercept(false);
+                    invalidate();
+                    return true;
+                }
+                if (!movedDuringTouch) {
+                    long now = event.getEventTime();
+                    boolean isDoubleTap = length() > 0
+                            && (now - lastTapUpTimeMs) <= doubleTapTimeoutMs
+                            && Math.hypot(event.getX() - lastTapUpX, event.getY() - lastTapUpY)
+                                    <= doubleTapSlop;
+                    int offset = safeOffsetForPosition(event.getX(), event.getY());
+                    if (cursorListener != null) {
+                        cursorListener.onFieldTapped(this);
+                    }
+                    if (isDoubleTap && selectWordAtOffset(offset)) {
+                        lastTapUpTimeMs = 0L;
+                    } else {
+                        Editable text = getText();
+                        if (text != null) {
+                            Selection.setSelection(text, offset);
+                        }
+                        lastTapUpTimeMs = now;
+                        lastTapUpX = event.getX();
+                        lastTapUpY = event.getY();
                     }
                     resetCaretBlink();
                 }
                 return true;
+            }
+            case MotionEvent.ACTION_CANCEL: {
+                mainHandler.removeCallbacks(longPressRunnable);
+                if (dragMode != DRAG_NONE) {
+                    dragMode = DRAG_NONE;
+                    disallowParentIntercept(false);
+                }
+                return true;
+            }
             default:
                 return super.onTouchEvent(event);
         }
@@ -180,21 +310,32 @@ public final class InImeEditText extends EditText {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        super.onDraw(canvas);
-        if (!activeField || !caretVisible) {
-            return;
-        }
         Layout layout = getLayout();
-        if (layout == null) {
+        int len = length();
+        int rawStart = getSelectionStart();
+        int rawEnd = getSelectionEnd();
+        boolean hasSelection = activeField && layout != null && len > 0
+                && rawStart >= 0 && rawEnd >= 0 && rawStart != rawEnd;
+        int selMin = hasSelection ? Math.max(0, Math.min(Math.min(rawStart, rawEnd), len)) : 0;
+        int selMax = hasSelection ? Math.max(selMin, Math.min(Math.max(rawStart, rawEnd), len)) : 0;
+
+        if (hasSelection && selMin < selMax) {
+            drawSelectionHighlight(canvas, layout, selMin, selMax);
+        }
+
+        super.onDraw(canvas);
+
+        if (!activeField || layout == null) {
             return;
         }
-        int start = getSelectionStart();
-        int end = getSelectionEnd();
-        int offset = end >= 0 ? Math.min(end, length()) : length();
-        if (start != end && start >= 0 && end >= 0) {
-            // Selection range is already highlighted; still draw caret at active end.
-            offset = Math.min(end, length());
+        if (hasSelection && selMin < selMax) {
+            drawSelectionHandles(canvas, layout, selMin, selMax);
+            return;
         }
+        if (!caretVisible) {
+            return;
+        }
+        int offset = rawEnd >= 0 ? Math.min(rawEnd, len) : len;
         int line = layout.getLineForOffset(offset);
         float x = getTotalPaddingLeft() + layout.getPrimaryHorizontal(offset) - getScrollX();
         float top = getTotalPaddingTop() + layout.getLineTop(line) + 2f;
@@ -213,9 +354,337 @@ public final class InImeEditText extends EditText {
                 caretPaint);
     }
 
+    private void performLongPressWordSelection() {
+        if (movedDuringTouch || dragMode != DRAG_NONE || !isAttachedToWindow()) {
+            return;
+        }
+        int offset = safeOffsetForPosition(downX, downY);
+        if (cursorListener != null) {
+            cursorListener.onFieldTapped(this);
+        }
+        if (selectWordAtOffset(offset)) {
+            int s = Math.max(0, getSelectionStart());
+            int e = Math.max(0, getSelectionEnd());
+            dragAnchorStart = Math.min(s, e);
+            dragAnchorEnd = Math.max(s, e);
+            dragMode = DRAG_LONG_PRESS_EXTEND;
+            disallowParentIntercept(true);
+            performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            invalidate();
+        }
+    }
+
+    boolean selectWordAtOffset(int offset) {
+        Editable text = getText();
+        if (text == null || text.length() == 0) {
+            return false;
+        }
+        int[] bounds = findWordBounds(text, offset);
+        if (bounds == null || bounds[0] >= bounds[1]) {
+            return false;
+        }
+        Selection.setSelection(text, bounds[0], bounds[1]);
+        return true;
+    }
+
+    private void updateHandleDrag(float x, float y) {
+        Editable text = getText();
+        if (text == null || text.length() == 0) {
+            return;
+        }
+        int offset = safeOffsetForPosition(x, y - handleDragLiftPx);
+        if (dragMode == DRAG_START_HANDLE) {
+            int fixedEnd = dragAnchorEnd;
+            if (offset < fixedEnd) {
+                Selection.setSelection(text, offset, fixedEnd);
+            } else if (offset > fixedEnd) {
+                Selection.setSelection(text, fixedEnd, offset);
+            } else if (fixedEnd > 0) {
+                Selection.setSelection(text, fixedEnd - 1, fixedEnd);
+            }
+        } else if (dragMode == DRAG_END_HANDLE) {
+            int fixedStart = dragAnchorStart;
+            if (offset > fixedStart) {
+                Selection.setSelection(text, fixedStart, offset);
+            } else if (offset < fixedStart) {
+                Selection.setSelection(text, offset, fixedStart);
+            } else if (fixedStart < text.length()) {
+                Selection.setSelection(text, fixedStart, fixedStart + 1);
+            }
+        }
+        invalidate();
+    }
+
+    private void updateLongPressExtend(float x, float y) {
+        Editable text = getText();
+        if (text == null || text.length() == 0) {
+            return;
+        }
+        int offset = safeOffsetForPosition(x, y);
+        int[] hovered = findWordBounds(text, offset);
+        int newStart = dragAnchorStart;
+        int newEnd = dragAnchorEnd;
+        if (offset < dragAnchorStart) {
+            newStart = hovered != null ? Math.min(hovered[0], dragAnchorStart) : offset;
+        } else if (offset > dragAnchorEnd) {
+            newEnd = hovered != null ? Math.max(hovered[1], dragAnchorEnd) : offset;
+        }
+        if (newStart < newEnd) {
+            Selection.setSelection(text, newStart, newEnd);
+            invalidate();
+        }
+    }
+
+    private int hitTestSelectionHandle(float touchX, float touchY) {
+        if (!activeField || !hasTextSelection()) {
+            return DRAG_NONE;
+        }
+        Layout layout = getLayout();
+        if (layout == null) {
+            return DRAG_NONE;
+        }
+        int len = length();
+        int selMin = Math.max(0, Math.min(Math.min(getSelectionStart(), getSelectionEnd()), len));
+        int selMax = Math.max(selMin, Math.min(Math.max(getSelectionStart(), getSelectionEnd()), len));
+        if (selMin >= selMax) {
+            return DRAG_NONE;
+        }
+
+        float[] startPos = computeHandleCenter(layout, selMin, true);
+        float[] endPos = computeHandleCenter(layout, selMax, false);
+        double distStart = Math.hypot(touchX - startPos[0], touchY - startPos[1]);
+        double distEnd = Math.hypot(touchX - endPos[0], touchY - endPos[1]);
+        if (distStart <= handleHitRadiusPx && distStart <= distEnd) {
+            return DRAG_START_HANDLE;
+        }
+        if (distEnd <= handleHitRadiusPx) {
+            return DRAG_END_HANDLE;
+        }
+        return DRAG_NONE;
+    }
+
+    private float[] computeHandleCenter(Layout layout, int offset, boolean isStart) {
+        int line = isStart
+                ? layout.getLineForOffset(offset)
+                : layout.getLineForOffset(Math.max(0, offset - 1));
+        float anchorX = computeOffsetX(layout, line, offset, !isStart);
+        float spacingBottom = (line < layout.getLineCount() - 1) ? layout.getSpacingAdd() : 0f;
+        float anchorY = getTotalPaddingTop() + layout.getLineBottom(line) - spacingBottom
+                - getScrollY();
+        float cx = anchorX + (isStart ? -handleRadiusPx * 0.55f : handleRadiusPx * 0.55f);
+        float cy = anchorY + handleRadiusPx;
+        return new float[]{cx, cy};
+    }
+
+    private void drawSelectionHighlight(Canvas canvas, Layout layout, int selMin, int selMax) {
+        int startLine = layout.getLineForOffset(selMin);
+        int endLine = layout.getLineForOffset(Math.max(selMin, selMax - 1));
+        int lineCount = layout.getLineCount();
+        canvas.save();
+        canvas.translate(
+                getCompoundPaddingLeft() - getScrollX(),
+                getExtendedPaddingTop() - getScrollY());
+        for (int line = startLine; line <= endLine && line < lineCount; line++) {
+            int lineStart = layout.getLineStart(line);
+            int lineVisibleEnd = layout.getLineVisibleEnd(line);
+            int segStart = (line == startLine) ? selMin : lineStart;
+            int segEnd = (line == endLine) ? Math.min(selMax, lineVisibleEnd) : lineVisibleEnd;
+            if (segStart >= segEnd) {
+                continue;
+            }
+            float x1 = layout.getPrimaryHorizontal(segStart);
+            float x2;
+            if (line < lineCount - 1 && segEnd >= layout.getLineEnd(line)) {
+                x2 = layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT
+                        ? layout.getLineLeft(line)
+                        : layout.getLineRight(line);
+            } else {
+                x2 = layout.getPrimaryHorizontal(segEnd);
+            }
+            float left = Math.min(x1, x2);
+            float right = Math.max(x1, x2);
+            float spacingBottom = (line < lineCount - 1) ? layout.getSpacingAdd() : 0f;
+            float top = layout.getLineTop(line);
+            float bottom = layout.getLineBottom(line) - spacingBottom;
+            if (right > left && bottom > top) {
+                highlightRect.set(left, top, right, bottom);
+                canvas.drawRoundRect(
+                        highlightRect, selectionCornerPx, selectionCornerPx, selectionPaint);
+            }
+        }
+        canvas.restore();
+    }
+
+    private void drawSelectionHandles(Canvas canvas, Layout layout, int selMin, int selMax) {
+        drawSingleHandle(canvas, layout, selMin, true);
+        drawSingleHandle(canvas, layout, selMax, false);
+    }
+
+    private void drawSingleHandle(Canvas canvas, Layout layout, int offset, boolean isStart) {
+        int line = isStart
+                ? layout.getLineForOffset(offset)
+                : layout.getLineForOffset(Math.max(0, offset - 1));
+        float anchorX = computeOffsetX(layout, line, offset, !isStart);
+        float spacingBottom = (line < layout.getLineCount() - 1) ? layout.getSpacingAdd() : 0f;
+        float lineTop = getTotalPaddingTop() + layout.getLineTop(line) - getScrollY();
+        float lineBottom = getTotalPaddingTop() + layout.getLineBottom(line) - spacingBottom
+                - getScrollY();
+
+        // Crisp vertical stem at the selection edge.
+        float stemHalf = caretWidthPx * 0.5f;
+        canvas.drawRect(anchorX - stemHalf, lineTop, anchorX + stemHalf, lineBottom + 1f,
+                handlePaint);
+
+        // Material 3 teardrop bulb anchored right at (anchorX, lineBottom).
+        float r = handleRadiusPx;
+        float cx = anchorX + (isStart ? -r * 0.55f : r * 0.55f);
+        float cy = lineBottom + r;
+        canvas.drawCircle(cx, cy, r, handlePaint);
+        handlePath.reset();
+        handlePath.moveTo(anchorX, lineBottom);
+        if (isStart) {
+            handlePath.lineTo(cx, cy - r);
+            handlePath.lineTo(cx + r, cy);
+        } else {
+            handlePath.lineTo(cx, cy - r);
+            handlePath.lineTo(cx - r, cy);
+        }
+        handlePath.close();
+        canvas.drawPath(handlePath, handlePaint);
+    }
+
+    private float computeOffsetX(Layout layout, int line, int offset, boolean isEndEdge) {
+        float localX;
+        if (isEndEdge && line < layout.getLineCount() - 1 && offset >= layout.getLineEnd(line)) {
+            localX = layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT
+                    ? layout.getLineLeft(line)
+                    : layout.getLineRight(line);
+        } else {
+            localX = layout.getPrimaryHorizontal(offset);
+        }
+        return getCompoundPaddingLeft() + localX - getScrollX();
+    }
+
+    private int safeOffsetForPosition(float x, float y) {
+        int offset = getOffsetForPosition(x, y);
+        return Math.max(0, Math.min(offset, length()));
+    }
+
+    private void disallowParentIntercept(boolean disallow) {
+        ViewParent parent = getParent();
+        if (parent != null) {
+            parent.requestDisallowInterceptTouchEvent(disallow);
+        }
+    }
+
     private void notifyCursorChanged() {
         if (cursorListener != null) {
             cursorListener.onCursorOrTextChanged(this, getSelectionStart(), getSelectionEnd());
         }
+    }
+
+    /**
+     * Finds Unicode-aware word boundaries {@code [start, end)} around {@code offset}, keeping
+     * combining marks (e.g. Devanagari matras) and internal contractions ({@code don't}) intact.
+     */
+    public static int[] findWordBounds(CharSequence text, int offset) {
+        if (text == null || text.length() == 0) {
+            return null;
+        }
+        int len = text.length();
+        int pos = Math.max(0, Math.min(offset, len - 1));
+        if (offset >= len && len > 0) {
+            pos = len - 1;
+        }
+
+        // Align surrogate pair to high surrogate.
+        if (pos > 0 && Character.isLowSurrogate(text.charAt(pos))
+                && Character.isHighSurrogate(text.charAt(pos - 1))) {
+            pos--;
+        }
+
+        // If user long-pressed right after a word (on trailing space/punctuation), prefer the word.
+        if (!isWordCodePoint(Character.codePointAt(text, pos)) && pos > 0) {
+            int prevIdx = prevCodePointStart(text, pos);
+            if (isWordCodePoint(Character.codePointAt(text, prevIdx))) {
+                pos = prevIdx;
+            }
+        }
+
+        int cp = Character.codePointAt(text, pos);
+        if (isWordCodePoint(cp)) {
+            int start = pos;
+            while (start > 0) {
+                int prevIdx = prevCodePointStart(text, start);
+                int prevCp = Character.codePointAt(text, prevIdx);
+                if (isWordCodePoint(prevCp)) {
+                    start = prevIdx;
+                } else if (isApostrophe(prevCp) && prevIdx > 0) {
+                    int beforeApos = prevCodePointStart(text, prevIdx);
+                    if (isWordCodePoint(Character.codePointAt(text, beforeApos))) {
+                        start = beforeApos;
+                    } else {
+                        break;
+                    }
+                } else {
+                    break;
+                }
+            }
+            int end = pos + Character.charCount(cp);
+            while (end < len) {
+                int nextCp = Character.codePointAt(text, end);
+                int nextLen = Character.charCount(nextCp);
+                if (isWordCodePoint(nextCp)) {
+                    end += nextLen;
+                } else if (isApostrophe(nextCp) && end + nextLen < len
+                        && isWordCodePoint(Character.codePointAt(text, end + nextLen))) {
+                    end += nextLen;
+                } else {
+                    break;
+                }
+            }
+            return new int[]{start, end};
+        }
+
+        // Non-word character: select the single code point (or nearby word if whitespace).
+        if (!Character.isWhitespace(cp)) {
+            return new int[]{pos, pos + Character.charCount(cp)};
+        }
+        // Look right on same line for a word if tapped on leading whitespace.
+        int scan = pos;
+        while (scan < len) {
+            int scanCp = Character.codePointAt(text, scan);
+            if (scanCp == '\n' || scanCp == '\r') {
+                break;
+            }
+            if (!Character.isWhitespace(scanCp)) {
+                return findWordBounds(text, scan);
+            }
+            scan += Character.charCount(scanCp);
+        }
+        return new int[]{pos, Math.min(len, pos + Character.charCount(cp))};
+    }
+
+    private static int prevCodePointStart(CharSequence text, int index) {
+        int prev = index - 1;
+        if (prev > 0 && Character.isLowSurrogate(text.charAt(prev))
+                && Character.isHighSurrogate(text.charAt(prev - 1))) {
+            return prev - 1;
+        }
+        return Math.max(0, prev);
+    }
+
+    private static boolean isWordCodePoint(int cp) {
+        if (Character.isLetterOrDigit(cp) || cp == '_') {
+            return true;
+        }
+        int type = Character.getType(cp);
+        return type == Character.NON_SPACING_MARK
+                || type == Character.COMBINING_SPACING_MARK
+                || type == Character.ENCLOSING_MARK;
+    }
+
+    private static boolean isApostrophe(int cp) {
+        return cp == '\'' || cp == '\u2019';
     }
 }
