@@ -30,6 +30,7 @@ public final class KeyboardNotesTest {
                 true, 1_700_000_000_000L);
         assertEquals("Meeting Link", titled.title);
         assertEquals("https://meet.google.com/abc", titled.insertText());
+        assertEquals("Meeting Link\nhttps://meet.google.com/abc", titled.wholeText());
 
         KeyboardNote restored = KeyboardNote.fromJson(titled.toJson());
         assertNotNull(restored);

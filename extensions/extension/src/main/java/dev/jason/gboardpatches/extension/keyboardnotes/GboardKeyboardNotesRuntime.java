@@ -203,7 +203,7 @@ public final class GboardKeyboardNotesRuntime {
 
             @Override
             public void onCopy(KeyboardNote note) {
-                String text = note.insertText();
+                String text = note.wholeText();
                 if (BRIDGE.copyToClipboard(text)) {
                     showTimedToast(host, "Copied", null, null, NOTICE_TOAST_MS);
                 }

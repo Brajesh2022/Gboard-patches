@@ -8,7 +8,6 @@ import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.os.Build;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -26,8 +25,7 @@ import java.util.List;
 
 /**
  * Minimalist Google Material 3 Notes panel mounted flush over Gboard's keyboard area.
- * Supports 1-column list (default) and 2-column grid, discreet 1-tap edit icon per card,
- * inline contextual header actions on long-press, and non-blocking Undo micro-toasts.
+ * Tap a note to open & edit; long-press a note for inline Insert, Pin, Copy, and Delete actions.
  */
 final class GboardNotesPanelView {
     static final String PANEL_TAG = "gboard-patches-keyboard-notes-panel";
@@ -120,10 +118,10 @@ final class GboardNotesPanelView {
                     new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         } else {
-            ScrollView scroll = buildNotesScroll(
+            NotesScrollContainer scrollContainer = buildNotesScroll(
                     context, palette, settings, activeSelectionId, listener,
                     nextSelectedId -> show(host, settings, nextSelectedId, listener, false));
-            column.addView(scroll, new LinearLayout.LayoutParams(
+            column.addView(scrollContainer, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         }
 
@@ -254,23 +252,23 @@ final class GboardNotesPanelView {
         header.setPadding(dp(context, 6), 0, dp(context, 10), 0);
 
         if (selectedNote != null) {
+            // Contextual inline action bar on long-press: Close · [Insert] [Pin] [Copy] [Delete]
             header.addView(buildIconButton(
                     context, palette, NotesIcons.CLOSE, palette.primaryText, 20, "Cancel selection",
                     clearSelection));
 
-            TextView selectedLabel = new TextView(context);
-            selectedLabel.setText("Note selected");
-            selectedLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
-            selectedLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-            selectedLabel.setTextColor(palette.primaryText);
-            selectedLabel.setSingleLine(true);
-            selectedLabel.setPadding(dp(context, 4), 0, dp(context, 8), 0);
-            header.addView(selectedLabel, new LinearLayout.LayoutParams(
-                    0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            View spacer = new View(context);
+            header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
-            header.addView(buildIconButton(
-                    context, palette, NotesIcons.EDIT, palette.primaryText, 19, "Edit note",
-                    () -> listener.onEdit(selectedNote)));
+            TextView insertPill = buildTonalTextPill(context, palette, "Insert", () -> {
+                clearSelection.run();
+                listener.onInsert(selectedNote);
+            });
+            LinearLayout.LayoutParams insertLp =
+                    (LinearLayout.LayoutParams) insertPill.getLayoutParams();
+            insertLp.setMarginEnd(dp(context, 6));
+            header.addView(insertPill, insertLp);
+
             header.addView(buildIconButton(
                     context, palette,
                     selectedNote.pinned ? NotesIcons.PIN_FILLED : NotesIcons.PIN_OUTLINE,
@@ -350,23 +348,18 @@ final class GboardNotesPanelView {
         void onSelect(String noteId);
     }
 
-    private static ScrollView buildNotesScroll(
+    private static NotesScrollContainer buildNotesScroll(
             Context context,
             NotesPalette palette,
             GboardKeyboardNotesSettings.Snapshot settings,
             String selectedNoteId,
             PanelListener listener,
             SelectionCallback selectionCallback) {
-        final ScrollView scroll = new ScrollView(context);
-        scroll.setVerticalScrollBarEnabled(true);
-        scroll.setScrollBarStyle(View.SCROLLBARS_INSIDE_OVERLAY);
-        scroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        scroll.setClipToPadding(false);
-        styleScrollbar(context, scroll, palette);
+        final NotesScrollContainer container = new NotesScrollContainer(context, palette);
 
         final LinearLayout content = new LinearLayout(context);
         content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(context, 12), dp(context, 10), dp(context, 12), dp(context, 48));
+        content.setPadding(dp(context, 12), dp(context, 10), dp(context, 14), dp(context, 48));
 
         List<KeyboardNote> pinned = settings.pinnedNotes();
         List<KeyboardNote> others = settings.unpinnedNotes();
@@ -385,17 +378,8 @@ final class GboardNotesPanelView {
                     listener, selectionCallback);
         }
 
-        scroll.addView(content, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        scroll.post(() -> {
-            try {
-                boolean overflows = content.getHeight() > scroll.getHeight();
-                scroll.setScrollbarFadingEnabled(!overflows);
-            } catch (Throwable ignored) {
-                // Ignore detached state.
-            }
-        });
-        return scroll;
+        container.setContentView(content);
+        return container;
     }
 
     private static void appendNotesGroup(
@@ -469,7 +453,7 @@ final class GboardNotesPanelView {
 
         LinearLayout card = new LinearLayout(context);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(context, 12), dp(context, 9), dp(context, 6), dp(context, 10));
+        card.setPadding(dp(context, 13), dp(context, 10), dp(context, 12), dp(context, 10));
         card.setBackground(selected
                 ? rippleRoundedStroke(palette.cardSurface, palette.accentTint,
                         palette.ripple, dp(context, 14), dp(context, 2))
@@ -481,7 +465,8 @@ final class GboardNotesPanelView {
                 selectionCallback.onSelect(selected ? null : note.id);
                 return;
             }
-            listener.onInsert(note);
+            // Tap opens the note directly; long-press exposes Insert / Pin / Copy / Delete.
+            listener.onEdit(note);
         });
         card.setOnLongClickListener(v -> {
             v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
@@ -509,7 +494,6 @@ final class GboardNotesPanelView {
             if (note.pinned) {
                 topRow.addView(buildTinyPinGlyph(context, palette));
             }
-            topRow.addView(buildCardEditButton(context, palette, () -> listener.onEdit(note)));
             card.addView(topRow, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -522,7 +506,7 @@ final class GboardNotesPanelView {
                 bodyView.setLineSpacing(dp(context, 2), 1f);
                 bodyView.setMaxLines(maxBodyLines);
                 bodyView.setEllipsize(TextUtils.TruncateAt.END);
-                bodyView.setPadding(0, dp(context, 2), dp(context, 6), 0);
+                bodyView.setPadding(0, dp(context, 3), 0, 0);
                 card.addView(bodyView, new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             }
@@ -539,19 +523,12 @@ final class GboardNotesPanelView {
             bodyView.setLineSpacing(dp(context, 2), 1f);
             bodyView.setMaxLines(maxBodyLines);
             bodyView.setEllipsize(TextUtils.TruncateAt.END);
-            bodyView.setPadding(0, dp(context, 2), dp(context, 4), 0);
             row.addView(bodyView, new LinearLayout.LayoutParams(
                     0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-            LinearLayout trailing = new LinearLayout(context);
-            trailing.setOrientation(LinearLayout.HORIZONTAL);
-            trailing.setGravity(Gravity.CENTER_VERTICAL);
             if (note.pinned) {
-                trailing.addView(buildTinyPinGlyph(context, palette));
+                row.addView(buildTinyPinGlyph(context, palette));
             }
-            trailing.addView(buildCardEditButton(context, palette, () -> listener.onEdit(note)));
-            row.addView(trailing, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             card.addView(row, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
@@ -579,23 +556,9 @@ final class GboardNotesPanelView {
         pin.setScaleType(ImageView.ScaleType.CENTER);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 dp(context, 18), dp(context, 18));
-        lp.setMarginEnd(dp(context, 2));
+        lp.setMarginStart(dp(context, 6));
         pin.setLayoutParams(lp);
         return pin;
-    }
-
-    private static ImageView buildCardEditButton(Context context, NotesPalette palette,
-            Runnable onClick) {
-        ImageView edit = new ImageView(context);
-        edit.setImageDrawable(NotesIcons.create(context, NotesIcons.EDIT, palette.mutedIcon, 14));
-        edit.setScaleType(ImageView.ScaleType.CENTER);
-        edit.setContentDescription("Edit note");
-        edit.setBackground(rippleRounded(0x00000000, palette.ripple, dp(context, 15)));
-        edit.setClickable(true);
-        edit.setFocusable(true);
-        edit.setOnClickListener(v -> onClick.run());
-        edit.setLayoutParams(new LinearLayout.LayoutParams(dp(context, 28), dp(context, 28)));
-        return edit;
     }
 
     private static ImageView buildIconButton(Context context, NotesPalette palette,
@@ -610,6 +573,25 @@ final class GboardNotesPanelView {
         button.setOnClickListener(v -> onClick.run());
         button.setLayoutParams(new LinearLayout.LayoutParams(dp(context, 36), dp(context, 36)));
         return button;
+    }
+
+    private static TextView buildTonalTextPill(Context context, NotesPalette palette,
+            String labelText, Runnable onClick) {
+        TextView pill = new TextView(context);
+        pill.setText(labelText);
+        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        pill.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        pill.setTextColor(palette.accentText);
+        pill.setGravity(Gravity.CENTER);
+        pill.setSingleLine(true);
+        pill.setPadding(dp(context, 14), 0, dp(context, 14), 0);
+        pill.setBackground(rippleRounded(palette.accentSurface, palette.ripple, dp(context, 16)));
+        pill.setClickable(true);
+        pill.setFocusable(true);
+        pill.setOnClickListener(v -> onClick.run());
+        pill.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 32)));
+        return pill;
     }
 
     private static LinearLayout buildTonalNewButton(Context context, NotesPalette palette,
@@ -643,20 +625,6 @@ final class GboardNotesPanelView {
         pill.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 32)));
         return pill;
-    }
-
-    private static void styleScrollbar(Context context, ScrollView scroll, NotesPalette palette) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            try {
-                GradientDrawable thumb = new GradientDrawable();
-                thumb.setColor(NotesPalette.withAlpha(palette.secondaryText, 0x66));
-                thumb.setCornerRadius(dp(context, 3));
-                thumb.setSize(dp(context, 3), dp(context, 28));
-                scroll.setVerticalScrollbarThumbDrawable(thumb);
-            } catch (Throwable ignored) {
-                // Keep platform default scrollbar.
-            }
-        }
     }
 
     private static KeyboardBounds resolveKeyboardBounds(FrameLayout host) {

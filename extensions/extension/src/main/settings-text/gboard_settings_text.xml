@@ -4021,8 +4021,8 @@
         <translation locale="zh-Hant">插入後自動關閉面板</translation>
     </string>
     <string name="gboard_keyboard_notes_close_after_insert_summary">
-        <translation locale="en">Return to the keyboard immediately after tapping a note.</translation>
-        <translation locale="zh-Hant">點按筆記插入文字後，立即返回鍵盤畫面。</translation>
+        <translation locale="en">Return to the keyboard immediately after inserting a note.</translation>
+        <translation locale="zh-Hant">插入筆記文字後，立即返回鍵盤畫面。</translation>
     </string>
     <string name="gboard_keyboard_notes_capture_button_title">
         <translation locale="en">Show Save-from-field button</translation>

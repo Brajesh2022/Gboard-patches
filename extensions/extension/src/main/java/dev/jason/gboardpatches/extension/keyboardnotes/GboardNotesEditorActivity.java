@@ -2,6 +2,8 @@ package dev.jason.gboardpatches.extension.keyboardnotes;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.res.ColorStateList;
@@ -14,7 +16,11 @@ import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
 import android.text.InputType;
+import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
@@ -29,19 +35,23 @@ import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 
 /**
  * Lightweight translucent Material 3 bottom-sheet editor Activity.
- * Because it is a real Android Activity, Gboard opens normally underneath with full
- * swipe typing, voice input, autocomplete, and Custom AI Writing Tools.
+ * Compact header places Title inline right after Close, alongside Copy, Delete, and Done.
+ * Displays a clear Material 3 vertical scrollbar whenever the note body overflows.
  */
 public final class GboardNotesEditorActivity extends Activity {
     public static final String EXTRA_NOTE_ID =
             "dev.jason.gboardpatches.extension.keyboardnotes.EXTRA_NOTE_ID";
     public static final String EXTRA_FROM_IME_PANEL =
             "dev.jason.gboardpatches.extension.keyboardnotes.EXTRA_FROM_IME_PANEL";
+
+    private static final String INLINE_TOAST_TAG = "gboard-notes-editor-toast";
+
+    private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private Runnable dismissToastRunnable;
 
     private NotesPalette palette;
     private String editingNoteId;
@@ -51,8 +61,8 @@ public final class GboardNotesEditorActivity extends Activity {
 
     private EditText titleInput;
     private EditText bodyInput;
-    private ImageView pinButton;
-    private LinearLayout sheet;
+    private NotesScrollContainer editorScroll;
+    private FrameLayout sheetContainer;
 
     public static Intent createLaunchIntent(Context context, String noteId, boolean fromImePanel) {
         Intent intent = new Intent(context, GboardNotesEditorActivity.class);
@@ -116,7 +126,7 @@ public final class GboardNotesEditorActivity extends Activity {
                 bodyInput.setSelection(bodyInput.getText().length());
             }
         }
-        updatePinIcon();
+        syncEditorScrollbar();
         focusAndShowKeyboard();
     }
 
@@ -130,6 +140,12 @@ public final class GboardNotesEditorActivity extends Activity {
     protected void onUserLeaveHint() {
         super.onUserLeaveHint();
         saveIfNeeded();
+    }
+
+    @Override
+    protected void onDestroy() {
+        cancelToast();
+        super.onDestroy();
     }
 
     @Override
@@ -159,36 +175,47 @@ public final class GboardNotesEditorActivity extends Activity {
         scrim.setBackgroundColor(palette.scrim);
         scrim.setOnClickListener(v -> saveAndFinish());
 
-        sheet = new LinearLayout(this);
+        sheetContainer = new FrameLayout(this);
+        sheetContainer.setClickable(true);
+        sheetContainer.setFocusable(true);
+        sheetContainer.setBackground(topRounded(palette.panelSurface, dp(24)));
+        sheetContainer.setElevation(dp(8));
+
+        LinearLayout sheet = new LinearLayout(this);
         sheet.setOrientation(LinearLayout.VERTICAL);
-        sheet.setClickable(true);
-        sheet.setFocusable(true);
-        sheet.setBackground(topRounded(palette.panelSurface, dp(24)));
-        sheet.setElevation(dp(8));
         sheet.setPadding(dp(8), dp(6), dp(8), dp(10));
 
-        // Minimal Google top bar: Close (left) · Pin + Delete + Done pill (right)
+        // Compact header: [×] [Title input inline] [Copy] [Delete] [Done]
         LinearLayout topBar = new LinearLayout(this);
         topBar.setOrientation(LinearLayout.HORIZONTAL);
         topBar.setGravity(Gravity.CENTER_VERTICAL);
-        topBar.setPadding(dp(4), dp(2), dp(6), dp(2));
+        topBar.setPadding(dp(2), dp(2), dp(6), dp(2));
 
         topBar.addView(buildIconButton(
                 NotesIcons.CLOSE, palette.secondaryText, 20, "Close", this::saveAndFinish));
 
-        View spacer = new View(this);
-        topBar.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+        titleInput = new EditText(this);
+        titleInput.setBackground(null);
+        titleInput.setHint("Title");
+        titleInput.setHintTextColor(palette.mutedIcon);
+        titleInput.setTextColor(palette.primaryText);
+        titleInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f);
+        titleInput.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        titleInput.setSingleLine(true);
+        titleInput.setInputType(InputType.TYPE_CLASS_TEXT
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        titleInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
+        titleInput.setPadding(dp(6), dp(6), dp(8), dp(6));
+        if (existing != null && existing.hasTitle()) {
+            titleInput.setText(existing.title);
+        }
+        topBar.addView(titleInput, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        pinButton = buildIconButton(
-                pinned ? NotesIcons.PIN_FILLED : NotesIcons.PIN_OUTLINE,
-                pinned ? palette.accentTint : palette.secondaryText,
-                19,
-                "Pin note",
-                () -> {
-                    pinned = !pinned;
-                    updatePinIcon();
-                });
-        topBar.addView(pinButton);
+        ImageView copyBtn = buildIconButton(
+                NotesIcons.COPY, palette.secondaryText, 19, "Copy whole note",
+                this::copyWholeNote);
+        topBar.addView(copyBtn);
 
         if (existing != null) {
             ImageView deleteBtn = buildIconButton(
@@ -212,38 +239,21 @@ public final class GboardNotesEditorActivity extends Activity {
         doneButton.setOnClickListener(v -> saveAndFinish());
         LinearLayout.LayoutParams doneLp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, dp(34));
-        doneLp.setMarginStart(dp(8));
+        doneLp.setMarginStart(dp(6));
         topBar.addView(doneButton, doneLp);
 
         sheet.addView(topBar, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(46)));
 
-        // Scrollable borderless Google Keep-style Title + Note composer
-        ScrollView editorScroll = new ScrollView(this);
-        editorScroll.setOverScrollMode(View.OVER_SCROLL_IF_CONTENT_SCROLLS);
-        editorScroll.setFillViewport(false);
+        View hairline = new View(this);
+        hairline.setBackgroundColor(palette.hairlineStroke);
+        LinearLayout.LayoutParams hairlineLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
+        hairlineLp.setMargins(dp(8), dp(2), dp(8), dp(4));
+        sheet.addView(hairline, hairlineLp);
 
-        LinearLayout fields = new LinearLayout(this);
-        fields.setOrientation(LinearLayout.VERTICAL);
-        fields.setPadding(dp(12), dp(4), dp(12), dp(8));
-
-        titleInput = new EditText(this);
-        titleInput.setBackground(null);
-        titleInput.setHint("Title");
-        titleInput.setHintTextColor(palette.mutedIcon);
-        titleInput.setTextColor(palette.primaryText);
-        titleInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f);
-        titleInput.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        titleInput.setSingleLine(true);
-        titleInput.setInputType(InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        titleInput.setImeOptions(EditorInfo.IME_ACTION_NEXT);
-        titleInput.setPadding(0, dp(6), 0, dp(6));
-        if (existing != null && existing.hasTitle()) {
-            titleInput.setText(existing.title);
-        }
-        fields.addView(titleInput, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // Scrollable note body with visible Material 3 scrollbar whenever content overflows.
+        editorScroll = new NotesScrollContainer(this, palette);
 
         bodyInput = new EditText(this);
         bodyInput.setBackground(null);
@@ -255,45 +265,74 @@ public final class GboardNotesEditorActivity extends Activity {
         bodyInput.setLineSpacing(dp(3), 1f);
         bodyInput.setGravity(Gravity.TOP | Gravity.START);
         bodyInput.setMinLines(4);
-        bodyInput.setMaxLines(12);
         bodyInput.setInputType(InputType.TYPE_CLASS_TEXT
                 | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        bodyInput.setPadding(0, dp(4), 0, dp(8));
+        bodyInput.setPadding(dp(12), dp(6), dp(16), dp(12));
         if (existing != null && !existing.body.isEmpty()) {
             bodyInput.setText(existing.body);
             bodyInput.setSelection(existing.body.length());
         }
-        fields.addView(bodyInput, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        bodyInput.addTextChangedListener(new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
 
-        editorScroll.addView(fields, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
 
-        int maxEditorHeight = Math.max(dp(180),
+            @Override
+            public void afterTextChanged(Editable s) {
+                syncEditorScrollbar();
+            }
+        });
+
+        editorScroll.setContentView(bodyInput);
+
+        final int defaultMaxHeight = Math.max(dp(160),
                 Math.round(getResources().getDisplayMetrics().heightPixels * 0.42f));
         sheet.addView(editorScroll, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        editorScroll.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
-            if (b - t > maxEditorHeight) {
-                ViewGroup.LayoutParams lp = editorScroll.getLayoutParams();
-                if (lp != null && lp.height != maxEditorHeight) {
-                    lp.height = maxEditorHeight;
-                    editorScroll.setLayoutParams(lp);
-                }
+
+        Runnable updateHeightAndScrollbar = () -> {
+            if (editorScroll == null || bodyInput == null) {
+                return;
             }
-        });
+            int availableAboveIme = scrim.getHeight() - scrim.getPaddingTop()
+                    - scrim.getPaddingBottom() - dp(72);
+            int maxEditorHeight = availableAboveIme > dp(120)
+                    ? Math.min(defaultMaxHeight, availableAboveIme)
+                    : defaultMaxHeight;
+            int targetHeight = bodyInput.getHeight() > maxEditorHeight
+                    ? maxEditorHeight
+                    : ViewGroup.LayoutParams.WRAP_CONTENT;
+            ViewGroup.LayoutParams lp = editorScroll.getLayoutParams();
+            if (lp != null && lp.height != targetHeight) {
+                lp.height = targetHeight;
+                editorScroll.setLayoutParams(lp);
+            }
+            editorScroll.syncScrollbar();
+        };
+        View.OnLayoutChangeListener heightAndScrollbarListener =
+                (v, l, t, r, b, ol, ot, or, ob) -> editorScroll.post(updateHeightAndScrollbar);
+        scrim.addOnLayoutChangeListener(heightAndScrollbarListener);
+        editorScroll.addOnLayoutChangeListener(heightAndScrollbarListener);
+        bodyInput.addOnLayoutChangeListener(heightAndScrollbarListener);
+
+        sheetContainer.addView(sheet, new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         FrameLayout.LayoutParams sheetLp = new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         sheetLp.gravity = Gravity.BOTTOM;
-        scrim.addView(sheet, sheetLp);
+        scrim.addView(sheetContainer, sheetLp);
 
         installInsetHandling(scrim);
 
-        sheet.setAlpha(0f);
-        sheet.setTranslationY(dp(24));
-        sheet.animate()
+        sheetContainer.setAlpha(0f);
+        sheetContainer.setTranslationY(dp(24));
+        sheetContainer.animate()
                 .alpha(1f)
                 .translationY(0f)
                 .setDuration(150L)
@@ -301,6 +340,84 @@ public final class GboardNotesEditorActivity extends Activity {
                 .start();
 
         return scrim;
+    }
+
+    private void syncEditorScrollbar() {
+        if (editorScroll != null) {
+            editorScroll.syncScrollbar();
+        }
+    }
+
+    private void copyWholeNote() {
+        String title = titleInput == null || titleInput.getText() == null
+                ? "" : titleInput.getText().toString();
+        String body = bodyInput == null || bodyInput.getText() == null
+                ? "" : bodyInput.getText().toString();
+        String fullText = KeyboardNote.formatWholeText(title, body);
+        if (fullText.trim().isEmpty()) {
+            showInlineToast("Nothing to copy");
+            return;
+        }
+        try {
+            ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("Note", fullText));
+                showInlineToast("Copied");
+            }
+        } catch (Throwable ignored) {
+            // Fail closed.
+        }
+    }
+
+    private void showInlineToast(String message) {
+        if (sheetContainer == null || message == null || message.isEmpty()) {
+            return;
+        }
+        cancelToast();
+        removeInlineToastView();
+
+        TextView pill = new TextView(this);
+        pill.setTag(INLINE_TOAST_TAG);
+        pill.setText(message);
+        pill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        pill.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        pill.setTextColor(palette.toastText);
+        pill.setGravity(Gravity.CENTER);
+        pill.setPadding(dp(14), 0, dp(14), 0);
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(palette.toastSurface);
+        bg.setCornerRadius(dp(16));
+        pill.setBackground(bg);
+        pill.setElevation(dp(4));
+
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        lp.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
+        lp.bottomMargin = dp(10);
+        sheetContainer.addView(pill, lp);
+        pill.bringToFront();
+
+        dismissToastRunnable = this::removeInlineToastView;
+        mainHandler.postDelayed(dismissToastRunnable, 1_400L);
+    }
+
+    private void removeInlineToastView() {
+        if (sheetContainer == null) {
+            return;
+        }
+        for (int i = sheetContainer.getChildCount() - 1; i >= 0; i--) {
+            View child = sheetContainer.getChildAt(i);
+            if (child != null && INLINE_TOAST_TAG.equals(child.getTag())) {
+                sheetContainer.removeViewAt(i);
+            }
+        }
+    }
+
+    private void cancelToast() {
+        if (dismissToastRunnable != null) {
+            mainHandler.removeCallbacks(dismissToastRunnable);
+            dismissToastRunnable = null;
+        }
     }
 
     private void installInsetHandling(FrameLayout scrim) {
@@ -337,18 +454,6 @@ public final class GboardNotesEditorActivity extends Activity {
                 // Soft input already requested via windowSoftInputMode.
             }
         });
-    }
-
-    private void updatePinIcon() {
-        if (pinButton == null) {
-            return;
-        }
-        pinButton.setImageDrawable(NotesIcons.create(
-                this,
-                pinned ? NotesIcons.PIN_FILLED : NotesIcons.PIN_OUTLINE,
-                pinned ? palette.accentTint : palette.secondaryText,
-                19));
-        pinButton.setContentDescription(pinned ? "Unpin note" : "Pin note");
     }
 
     private void saveIfNeeded() {

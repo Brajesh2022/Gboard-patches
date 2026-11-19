@@ -40,12 +40,30 @@ public final class KeyboardNote {
         return title.isEmpty() && body.trim().isEmpty();
     }
 
-    /** Text committed into the active editor when the user taps the note card. */
+    /** Text committed into the active editor when inserting this note. */
     public String insertText() {
         if (!body.isEmpty()) {
             return body;
         }
         return title;
+    }
+
+    /** Full note text (title + body when both exist) used for Copy whole note. */
+    public String wholeText() {
+        return formatWholeText(title, body);
+    }
+
+    public static String formatWholeText(String rawTitle, String rawBody) {
+        String cleanTitle = rawTitle == null ? "" : rawTitle.trim();
+        String cleanBody = rawBody == null ? "" : rawBody;
+        boolean hasBody = !cleanBody.trim().isEmpty();
+        if (!cleanTitle.isEmpty() && hasBody) {
+            return cleanTitle + "\n" + cleanBody;
+        }
+        if (hasBody) {
+            return cleanBody;
+        }
+        return cleanTitle;
     }
 
     /** Single-line primary label for compact contexts (e.g., Settings row title). */
