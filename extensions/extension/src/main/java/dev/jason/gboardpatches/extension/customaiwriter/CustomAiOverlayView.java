@@ -395,9 +395,7 @@ final class CustomAiOverlayView {
             try {
                 boolean overflows = list.getHeight() > scroll.getHeight();
                 scroll.setScrollbarFadingEnabled(!overflows);
-                if (overflows) {
-                    scroll.awakenScrollBars(0, true);
-                }
+                scroll.invalidate();
             } catch (Throwable ignored) {
                 // Ignore detached scroll update.
             }
