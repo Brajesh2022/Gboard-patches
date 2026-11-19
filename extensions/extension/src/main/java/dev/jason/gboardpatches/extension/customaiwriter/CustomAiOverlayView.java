@@ -3,12 +3,16 @@ package dev.jason.gboardpatches.extension.customaiwriter;
 import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.ColorStateList;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Build;
+import android.text.Layout;
 import android.text.TextUtils;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -22,6 +26,7 @@ import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
+import java.util.Collections;
 import java.util.List;
 
 /**
@@ -153,6 +158,11 @@ final class CustomAiOverlayView {
 
     static void showSuggestions(FrameLayout host, String promptName, List<String> suggestions,
             SuggestionListener listener) {
+        showSuggestions(host, promptName, null, suggestions, false, listener);
+    }
+
+    static void showSuggestions(FrameLayout host, String promptName, String originalText,
+            List<String> suggestions, boolean highlightDiffs, SuggestionListener listener) {
         if (host == null || suggestions == null || suggestions.isEmpty()) {
             return;
         }
@@ -202,8 +212,15 @@ final class CustomAiOverlayView {
 
         for (int index = 0; index < suggestions.size(); index++) {
             final String text = suggestions.get(index);
-            TextView item = new TextView(context);
-            item.setText(text);
+            List<CustomAiDiffHighlighter.HighlightRange> highlights = highlightDiffs
+                    ? CustomAiDiffHighlighter.computeHighlights(originalText, text)
+                    : Collections.emptyList();
+            DiffHighlightTextView item = new DiffHighlightTextView(
+                    context, highlights, palette.diffHighlightBg);
+            item.setText(highlights.isEmpty()
+                    ? text
+                    : CustomAiDiffHighlighter.buildTintedText(
+                            text, highlights, palette.diffHighlightText));
             item.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f);
             item.setLineSpacing(dp(context, 2), 1f);
             item.setTextColor(palette.primaryText);
@@ -508,5 +525,100 @@ final class CustomAiOverlayView {
         float density = context != null
                 ? context.getResources().getDisplayMetrics().density : 1f;
         return Math.max(1, Math.round(value * density));
+    }
+
+    private static float dpf(Context context, float value) {
+        float density = context != null
+                ? context.getResources().getDisplayMetrics().density : 1f;
+        return value * density;
+    }
+
+    /**
+     * Minimalist Material 3 {@link TextView} that draws soft rounded tonal pills behind changed
+     * character ranges while wrapping cleanly across multiple lines.
+     */
+    static final class DiffHighlightTextView extends TextView {
+        private final List<CustomAiDiffHighlighter.HighlightRange> highlights;
+        private final Paint highlightPaint;
+        private final RectF pillRect = new RectF();
+        private final float cornerRadius;
+        private final float padX;
+        private final float insetY;
+
+        DiffHighlightTextView(
+                Context context,
+                List<CustomAiDiffHighlighter.HighlightRange> highlights,
+                int highlightBgColor) {
+            super(context);
+            this.highlights = highlights == null
+                    ? Collections.emptyList()
+                    : highlights;
+            this.highlightPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            this.highlightPaint.setStyle(Paint.Style.FILL);
+            this.highlightPaint.setColor(highlightBgColor);
+            this.cornerRadius = dpf(context, 4f);
+            this.padX = dpf(context, 2.5f);
+            this.insetY = dpf(context, 0.5f);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            if (!highlights.isEmpty()) {
+                Layout layout = getLayout();
+                CharSequence cs = getText();
+                if (layout != null && cs != null && cs.length() > 0) {
+                    int textLen = cs.length();
+                    int lineCount = layout.getLineCount();
+                    canvas.save();
+                    canvas.translate(
+                            getCompoundPaddingLeft() - getScrollX(),
+                            getExtendedPaddingTop() - getScrollY());
+                    for (int idx = 0; idx < highlights.size(); idx++) {
+                        CustomAiDiffHighlighter.HighlightRange range = highlights.get(idx);
+                        int start = Math.max(0, Math.min(range.start, textLen));
+                        int end = Math.max(start, Math.min(range.end, textLen));
+                        if (start >= end) {
+                            continue;
+                        }
+                        int startLine = layout.getLineForOffset(start);
+                        int endLine = layout.getLineForOffset(end - 1);
+                        for (int line = startLine; line <= endLine && line < lineCount; line++) {
+                            int lineStart = layout.getLineStart(line);
+                            int lineVisibleEnd = layout.getLineVisibleEnd(line);
+                            int segStart = (line == startLine) ? start : lineStart;
+                            int segEnd = (line == endLine)
+                                    ? Math.min(end, lineVisibleEnd)
+                                    : lineVisibleEnd;
+                            if (segStart >= segEnd) {
+                                continue;
+                            }
+                            float x1 = layout.getPrimaryHorizontal(segStart);
+                            float x2;
+                            if (line < lineCount - 1 && segEnd >= layout.getLineEnd(line)) {
+                                x2 = layout.getParagraphDirection(line) == Layout.DIR_RIGHT_TO_LEFT
+                                        ? layout.getLineLeft(line)
+                                        : layout.getLineRight(line);
+                            } else {
+                                x2 = layout.getPrimaryHorizontal(segEnd);
+                            }
+                            float left = Math.min(x1, x2) - padX;
+                            float right = Math.max(x1, x2) + padX;
+                            float spacingBottom = (line < lineCount - 1)
+                                    ? layout.getSpacingAdd()
+                                    : 0f;
+                            float top = layout.getLineTop(line) + insetY;
+                            float bottom = layout.getLineBottom(line) - spacingBottom - insetY;
+                            if (right > left && bottom > top) {
+                                pillRect.set(left, top, right, bottom);
+                                canvas.drawRoundRect(
+                                        pillRect, cornerRadius, cornerRadius, highlightPaint);
+                            }
+                        }
+                    }
+                    canvas.restore();
+                }
+            }
+            super.onDraw(canvas);
+        }
     }
 }

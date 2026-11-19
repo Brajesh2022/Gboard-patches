@@ -225,7 +225,12 @@ public final class GboardCustomAiWriterRuntime {
                 return;
             }
 
-            CustomAiOverlayView.showSuggestions(host, prompt.name, result.suggestions,
+            CustomAiOverlayView.showSuggestions(
+                    host,
+                    prompt.name,
+                    snapshot.originalText,
+                    result.suggestions,
+                    settings.highlightDiffs,
                     new CustomAiOverlayView.SuggestionListener() {
                         @Override
                         public void onAccept(String suggestion) {

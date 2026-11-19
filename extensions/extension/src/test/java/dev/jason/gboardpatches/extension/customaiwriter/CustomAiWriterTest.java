@@ -5,13 +5,18 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertTrue;
 
+import android.content.Context;
 import android.text.InputType;
+import android.text.Spanned;
+import android.text.style.BackgroundColorSpan;
+import android.text.style.ForegroundColorSpan;
 import android.view.inputmethod.EditorInfo;
 
 import org.json.JSONObject;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -233,5 +238,140 @@ public final class CustomAiWriterTest {
         EditorInfo normal = new EditorInfo();
         normal.inputType = InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE;
         assertFalse(CustomAiEditorBridge.isPasswordEditor(normal));
+    }
+
+    @Test
+    public void diffHighlighterHighlightsGrammarEditsAndOmitsReusedWords() {
+        String original = "he go to school yesterday";
+        String suggestion = "He went to school yesterday.";
+        assertEquals(
+                Arrays.asList("He went", "."),
+                extractHighlightSlices(original, suggestion));
+    }
+
+    @Test
+    public void diffHighlighterIgnoresRemovedWordsAndLeavesReusedWordsUnhighlighted() {
+        String original = "I very much really like this app";
+        String suggestion = "I really like this app";
+        assertTrue(CustomAiDiffHighlighter.computeHighlights(original, suggestion).isEmpty());
+    }
+
+    @Test
+    public void diffHighlighterSeparatesPunctuationFromUnchangedWordsAndRespectsBoundaries() {
+        String original = "hello world how are you";
+        String suggestion = "Hello, world! How are you?";
+        assertEquals(
+                Arrays.asList("Hello,", "!", "How", "?"),
+                extractHighlightSlices(original, suggestion));
+    }
+
+    @Test
+    public void diffHighlighterKeepsContractionsTogetherAndMergesInsertedPhrases() {
+        assertEquals(
+                Arrays.asList("I don't", "it's", "."),
+                extractHighlightSlices(
+                        "i dont think its working",
+                        "I don't think it's working."));
+
+        assertEquals(
+                Collections.singletonList("apples, bananas, and"),
+                extractHighlightSlices(
+                        "I like fruit",
+                        "I like apples, bananas, and fruit"));
+    }
+
+    @Test
+    public void diffHighlighterDoesNotMergeAcrossNewlines() {
+        assertEquals(
+                Arrays.asList("Hi", "there"),
+                extractHighlightSlices(
+                        "keep hello\nworld keep",
+                        "keep Hi\nthere keep"));
+    }
+
+    @Test
+    public void diffHighlighterHandlesDevanagariCjkAndEmojis() {
+        assertEquals(
+                Collections.singletonList("हूँ।"),
+                extractHighlightSlices(
+                        "मैं स्कूल जाता हूं",
+                        "मैं स्कूल जाता हूँ।"));
+
+        assertEquals(
+                Collections.singletonList("真的"),
+                extractHighlightSlices(
+                        "今天天氣很好",
+                        "今天天氣真的很好"));
+
+        assertEquals(
+                Collections.singletonList("🙂"),
+                extractHighlightSlices(
+                        "hello world",
+                        "hello world 🙂"));
+    }
+
+    @Test
+    public void diffHighlighterSuppressesFullTranslationButKeepsShortWordFixes() {
+        assertTrue(CustomAiDiffHighlighter.computeHighlights(
+                "bhai kal sham ko milte hain",
+                "Let's meet tomorrow evening, bro.").isEmpty());
+
+        assertEquals(
+                Collections.singletonList("hello"),
+                extractHighlightSlices("helo", "hello"));
+    }
+
+    @Test
+    public void diffHighlighterBuildsSpansAndFailsClosedOnHugeInputs() {
+        Context context = RuntimeEnvironment.getApplication();
+        CustomAiOverlayPalette palette = CustomAiOverlayPalette.from(context);
+        String original = "he go home";
+        String suggestion = "He went home.";
+
+        List<CustomAiDiffHighlighter.HighlightRange> ranges =
+                CustomAiDiffHighlighter.computeHighlights(original, suggestion);
+        CharSequence tinted = CustomAiDiffHighlighter.buildTintedText(
+                suggestion, ranges, palette.diffHighlightText);
+        assertTrue(tinted instanceof Spanned);
+        ForegroundColorSpan[] fgSpans = ((Spanned) tinted).getSpans(
+                0, tinted.length(), ForegroundColorSpan.class);
+        assertEquals(2, fgSpans.length);
+
+        CharSequence preview = CustomAiDiffHighlighter.buildInlinePreviewText(
+                original, suggestion, palette);
+        assertTrue(preview instanceof Spanned);
+        BackgroundColorSpan[] bgSpans = ((Spanned) preview).getSpans(
+                0, preview.length(), BackgroundColorSpan.class);
+        assertEquals(2, bgSpans.length);
+
+        // Large-input safety cap should fail closed without throwing.
+        StringBuilder hugeOrig = new StringBuilder();
+        StringBuilder hugeSugg = new StringBuilder();
+        for (int i = 0; i < 600; i++) {
+            hugeOrig.append("orig").append(i).append(' ');
+            hugeSugg.append("sugg").append(i).append(' ');
+        }
+        assertTrue(CustomAiDiffHighlighter.computeHighlights(
+                hugeOrig.toString(), hugeSugg.toString()).isEmpty());
+    }
+
+    @Test
+    public void highlightDiffsSettingDefaultsToTrueAndPersists() {
+        Context context = RuntimeEnvironment.getApplication();
+        assertTrue(GboardCustomAiWriterSettings.snapshot(context).highlightDiffs);
+        assertTrue(GboardCustomAiWriterSettings.setHighlightDiffs(context, false));
+        assertFalse(GboardCustomAiWriterSettings.snapshot(context).highlightDiffs);
+        assertTrue(GboardCustomAiWriterSettings.setHighlightDiffs(context, true));
+        assertTrue(GboardCustomAiWriterSettings.snapshot(context).highlightDiffs);
+    }
+
+    private static List<String> extractHighlightSlices(String original, String suggestion) {
+        List<CustomAiDiffHighlighter.HighlightRange> ranges =
+                CustomAiDiffHighlighter.computeHighlights(original, suggestion);
+        List<String> slices = new ArrayList<String>(ranges.size());
+        for (CustomAiDiffHighlighter.HighlightRange range : ranges) {
+            slices.add(suggestion.substring(range.start, range.end));
+        }
+        return slices;
     }
 }

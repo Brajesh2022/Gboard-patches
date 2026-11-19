@@ -9,6 +9,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.SpannableStringBuilder;
 import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
@@ -200,18 +201,23 @@ final class CustomAiPromptEditorDialog {
                         } else if (!res.changed || res.suggestions.isEmpty()) {
                             testOutput.setText("✓ No issues (" + res.latencyMs + " ms)");
                         } else {
-                            StringBuilder sb = new StringBuilder();
-                            sb.append("Done (").append(res.latencyMs).append(" ms):\n");
+                            SpannableStringBuilder sb = new SpannableStringBuilder();
+                            sb.append("Done (").append(String.valueOf(res.latencyMs))
+                                    .append(" ms):\n");
                             for (int i = 0; i < res.suggestions.size(); i++) {
                                 if (res.suggestions.size() > 1) {
-                                    sb.append(i + 1).append(". ");
+                                    sb.append(String.valueOf(i + 1)).append(". ");
                                 }
-                                sb.append(res.suggestions.get(i));
+                                String suggestion = res.suggestions.get(i);
+                                sb.append(snap.highlightDiffs
+                                        ? CustomAiDiffHighlighter.buildInlinePreviewText(
+                                                sample, suggestion, palette)
+                                        : suggestion);
                                 if (i + 1 < res.suggestions.size()) {
                                     sb.append("\n");
                                 }
                             }
-                            testOutput.setText(sb.toString());
+                            testOutput.setText(sb);
                         }
                     });
                 });

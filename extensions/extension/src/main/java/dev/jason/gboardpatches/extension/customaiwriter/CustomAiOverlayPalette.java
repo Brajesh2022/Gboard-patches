@@ -17,6 +17,8 @@ final class CustomAiOverlayPalette {
     final int hairlineStroke;
     final int ripple;
     final int successTint;
+    final int diffHighlightBg;
+    final int diffHighlightText;
 
     private CustomAiOverlayPalette(
             boolean dark,
@@ -28,7 +30,9 @@ final class CustomAiOverlayPalette {
             int secondaryText,
             int hairlineStroke,
             int ripple,
-            int successTint) {
+            int successTint,
+            int diffHighlightBg,
+            int diffHighlightText) {
         this.dark = dark;
         this.containerSurface = containerSurface;
         this.chipSurface = chipSurface;
@@ -39,6 +43,8 @@ final class CustomAiOverlayPalette {
         this.hairlineStroke = hairlineStroke;
         this.ripple = ripple;
         this.successTint = successTint;
+        this.diffHighlightBg = diffHighlightBg;
+        this.diffHighlightText = diffHighlightText;
     }
 
     static CustomAiOverlayPalette from(Context context) {
@@ -56,6 +62,7 @@ final class CustomAiOverlayPalette {
                     int onSurface = context.getColor(android.R.color.system_neutral1_50);
                     int onSurfaceVariant = context.getColor(android.R.color.system_neutral2_300);
                     int accent = context.getColor(android.R.color.system_accent1_200);
+                    int diffAccent = context.getColor(android.R.color.system_accent1_300);
                     return new CustomAiOverlayPalette(
                             true,
                             surface,
@@ -66,7 +73,9 @@ final class CustomAiOverlayPalette {
                             onSurfaceVariant,
                             withAlpha(onSurface, 0x22),
                             withAlpha(accent, 0x33),
-                            accent);
+                            accent,
+                            withAlpha(diffAccent, 0x38),
+                            accentOn);
                 } else {
                     int surface = context.getColor(android.R.color.system_neutral1_50);
                     int chip = context.getColor(android.R.color.system_neutral2_100);
@@ -75,6 +84,7 @@ final class CustomAiOverlayPalette {
                     int onSurface = context.getColor(android.R.color.system_neutral1_900);
                     int onSurfaceVariant = context.getColor(android.R.color.system_neutral2_600);
                     int accent = context.getColor(android.R.color.system_accent1_600);
+                    int diffAccent = context.getColor(android.R.color.system_accent1_500);
                     return new CustomAiOverlayPalette(
                             false,
                             surface,
@@ -85,7 +95,9 @@ final class CustomAiOverlayPalette {
                             onSurfaceVariant,
                             withAlpha(onSurface, 0x1A),
                             withAlpha(accent, 0x24),
-                            accent);
+                            accent,
+                            withAlpha(diffAccent, 0x29),
+                            accentOn);
                 }
             } catch (Throwable ignored) {
                 // Fall back to Google Material 3 baseline tokens below.
@@ -103,7 +115,9 @@ final class CustomAiOverlayPalette {
                     0xFFBDC1C6,
                     0x24FFFFFF,
                     0x33A8C7FA,
-                    0xFFA8C7FA);
+                    0xFFA8C7FA,
+                    0x38A8C7FA,
+                    0xFFD3E3FD);
         }
         return new CustomAiOverlayPalette(
                 false,
@@ -115,7 +129,9 @@ final class CustomAiOverlayPalette {
                 0xFF5F6368,
                 0x1A000000,
                 0x240B57D0,
-                0xFF0B57D0);
+                0xFF0B57D0,
+                0x290B57D0,
+                0xFF041E49);
     }
 
     private static int withAlpha(int color, int alpha) {

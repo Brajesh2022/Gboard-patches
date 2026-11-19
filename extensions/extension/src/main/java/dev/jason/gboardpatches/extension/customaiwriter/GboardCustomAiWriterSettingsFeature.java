@@ -268,6 +268,13 @@ public final class GboardCustomAiWriterSettingsFeature
                 snap.showUndoChip,
                 value -> GboardCustomAiWriterSettings.setShowUndoChip(owner, value)));
 
+        behaviorRows.add(new GboardPatchesSettingsContract.SwitchRow(
+                text(R.string.gboard_custom_ai_highlight_diffs_title),
+                text(R.string.gboard_custom_ai_highlight_diffs_summary),
+                enabled,
+                snap.highlightDiffs,
+                value -> GboardCustomAiWriterSettings.setHighlightDiffs(owner, value)));
+
         if (provider.isGemini()) {
             String thinkingLabel = GboardCustomAiWriterSettings.THINKING_AUTO.equals(
                     snap.thinkingMode)
