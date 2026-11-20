@@ -70,6 +70,7 @@ import dev.jason.gboardpatches.patches.gboard.features.lanftp.gboardLanFtpManife
 import dev.jason.gboardpatches.patches.gboard.features.latinglobe.gboardLatinGlobeKeyIgnoreIntervalBytecodePatch
 import dev.jason.gboardpatches.patches.gboard.features.latinglobe.gboardLatinGlobeKeyIgnoreIntervalFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsFeatureMarkerPatch
+import dev.jason.gboardpatches.patches.gboard.features.longpressemoji.gboardLongPressEmojiFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.manualincognito.gboardManualIncognitoFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.manualincognito.gboardManualIncognitoLifecyclePatch
 import dev.jason.gboardpatches.patches.gboard.features.manualincognito.gboardManualIncognitoPolicyPatch
@@ -194,6 +195,22 @@ val gboardLongPressQuickActionsPatch = gboardPublicResourcePatch(
     dependsOn(
         gboardPatchesSettingsPatch,
         gboardLongPressQuickActionsFeatureMarkerPatch,
+    )
+}
+
+@Suppress("unused")
+val gboardLongPressEmojiKeysPatch = gboardPublicResourcePatch(
+    featureId = "long_press_emoji_keys",
+    name = "Long-Press Emoji Keys",
+    description = "在 A–M 鍵右上角顯示 Material 主題配色的自訂表情符號，並於長按時優先輸入\n" +
+        "Show customizable Material-themed emojis on keys A–M and trigger them first on long press.",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_GBOARD)
+
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardLongPressEmojiFeatureMarkerPatch,
     )
 }
 
@@ -920,6 +937,7 @@ object GboardPublishedPatchCatalog {
         gboardZhuyinSlideInputPatch,
         gboardEnglishQwertySlideUppercaseTogglePatch,
         gboardLongPressQuickActionsPatch,
+        gboardLongPressEmojiKeysPatch,
         gboardSpacebarLogoPatch,
         gboardManualIncognitoModePatch,
         gboardFloatingWebSearchPatch,
