@@ -274,10 +274,19 @@ public final class CustomAiEditorBridge {
     public static VocabularySelectionCapture captureAndClearSelection(
             InputConnection hostConnection,
             EditorInfo info) {
-        if (hostConnection == null || isPasswordEditor(info)) {
+        return captureAndClearSelection(hostConnection, info, true);
+    }
+
+    public static VocabularySelectionCapture captureAndClearSelection(
+            InputConnection targetConnection,
+            EditorInfo info,
+            boolean unwrapHost) {
+        if (targetConnection == null || isPasswordEditor(info)) {
             return null;
         }
-        InputConnection ic = NotesInputConnectionRouter.unwrapHost(hostConnection);
+        InputConnection ic = unwrapHost
+                ? NotesInputConnectionRouter.unwrapHost(targetConnection)
+                : targetConnection;
         if (ic == null) {
             return null;
         }
@@ -354,15 +363,25 @@ public final class CustomAiEditorBridge {
         if (service != null && isPasswordEditor(service.getCurrentInputEditorInfo())) {
             return null;
         }
-        // Prefer the live host InputConnection in case the host refreshed its IC after ActionMode closed.
-        InputConnection liveHost = service != null
-                ? NotesInputConnectionRouter.unwrapHost(service.getCurrentInputConnection())
-                : null;
-        InputConnection connection = liveHost != null
-                ? liveHost
-                : (preferredHostConnection != null
-                        ? NotesInputConnectionRouter.unwrapHost(preferredHostConnection)
-                        : null);
+        InputConnection connection;
+        if (NotesInputConnectionRouter.isOverrideActive()) {
+            // Route into the active in-IME editor (e.g. Keyboard Notes) rather than unwrapping
+            // to the underlying host app input field.
+            InputConnection routed = service != null ? service.getCurrentInputConnection() : null;
+            connection = routed != null
+                    ? routed
+                    : NotesInputConnectionRouter.activeFieldInputConnection();
+        } else {
+            // Prefer the live host InputConnection in case the host refreshed its IC after ActionMode closed.
+            InputConnection liveHost = service != null
+                    ? NotesInputConnectionRouter.unwrapHost(service.getCurrentInputConnection())
+                    : null;
+            connection = liveHost != null
+                    ? liveHost
+                    : (preferredHostConnection != null
+                            ? NotesInputConnectionRouter.unwrapHost(preferredHostConnection)
+                            : null);
+        }
         if (connection == null) {
             return null;
         }

@@ -93,6 +93,7 @@ final class CustomAiVocabularySheet {
 
     private EditorInfo savedHostEditorInfo;
     private InputConnection savedHostInputConnection;
+    private NotesInputConnectionRouter.ActiveFieldState savedPreviousField;
     private CustomAiEditorBridge.VocabularySelectionCapture initialSelectionCapture;
     private boolean switchedKeyboardMode;
     private boolean finished;
@@ -153,14 +154,26 @@ final class CustomAiVocabularySheet {
     @SuppressLint("SetTextI18n")
     private boolean open() {
         try {
-            // Capture host app's EditorInfo, InputConnection, and active selection BEFORE routing,
-            // and collapse the host selection immediately so the host Cut/Copy/Paste popup closes.
+            // Capture the active input target BEFORE routing switches to the Vocabulary search bar.
+            // If an in-IME editor (such as Keyboard Notes) is currently active, target it directly
+            // and restore it on close instead of unwrapping down to the underlying host app.
             try {
-                savedHostEditorInfo = ime.getCurrentInputEditorInfo();
-                savedHostInputConnection =
-                        NotesInputConnectionRouter.unwrapHost(ime.getCurrentInputConnection());
-                initialSelectionCapture = CustomAiEditorBridge.captureAndClearSelection(
-                        savedHostInputConnection, savedHostEditorInfo);
+                savedPreviousField = NotesInputConnectionRouter.snapshotActiveField();
+                if (savedPreviousField != null) {
+                    savedHostEditorInfo = savedPreviousField.editorInfo;
+                    savedHostInputConnection = savedPreviousField.inputConnection;
+                    savedPreviousField.field.setActiveField(false);
+                    initialSelectionCapture = CustomAiEditorBridge.captureAndClearSelection(
+                            savedPreviousField.inputConnection,
+                            savedPreviousField.editorInfo,
+                            false);
+                } else {
+                    savedHostEditorInfo = ime.getCurrentInputEditorInfo();
+                    savedHostInputConnection =
+                            NotesInputConnectionRouter.unwrapHost(ime.getCurrentInputConnection());
+                    initialSelectionCapture = CustomAiEditorBridge.captureAndClearSelection(
+                            savedHostInputConnection, savedHostEditorInfo);
+                }
             } catch (Throwable ignored) {
                 // Best effort selection capture.
             }
@@ -791,10 +804,19 @@ final class CustomAiVocabularySheet {
         if (searchInput != null) {
             searchInput.setActiveField(false);
         }
-        NotesInputConnectionRouter.clearEditorField();
+        NotesInputConnectionRouter.ActiveFieldState previousField = savedPreviousField;
+        savedPreviousField = null;
+        boolean restoredPreviousInIme = false;
+        if (previousField != null && restoreHostKeyboard) {
+            restoredPreviousInIme = NotesInputConnectionRouter.restoreActiveField(previousField);
+        } else {
+            NotesInputConnectionRouter.clearEditorField();
+        }
         if (restoreHostKeyboard && switchedKeyboardMode && savedHostEditorInfo != null) {
             switchedKeyboardMode = false;
-            switchImeToEditorInfo(savedHostEditorInfo);
+            if (previousField == null || restoredPreviousInIme) {
+                switchImeToEditorInfo(savedHostEditorInfo);
+            }
         }
         if (popup != null) {
             try {
