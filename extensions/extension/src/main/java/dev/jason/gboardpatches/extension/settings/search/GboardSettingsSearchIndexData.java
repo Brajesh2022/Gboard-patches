@@ -109,6 +109,7 @@ final class GboardSettingsSearchIndexData {
             {1, R.string.gboard_custom_ai_collective_title, R.string.gboard_custom_ai_collective_summary, 0},
             {1, R.string.gboard_custom_ai_feedback_title, R.string.gboard_custom_ai_feedback_summary, 0},
             {1, R.string.gboard_custom_ai_undo_title, R.string.gboard_custom_ai_undo_summary, 0},
+            {1, R.string.gboard_custom_ai_highlight_diffs_title, R.string.gboard_custom_ai_highlight_diffs_summary, 0},
             {1, R.string.gboard_custom_ai_thinking_title, R.string.gboard_custom_ai_thinking_summary, 0},
             {2, R.string.gboard_patches_ai_writing_tools_title, R.string.gboard_patches_ai_writing_tools_summary, 1},
             {2, R.string.gboard_patches_ai_writing_tools_enabled_title, R.string.gboard_patches_ai_writing_tools_enabled_summary, 0},

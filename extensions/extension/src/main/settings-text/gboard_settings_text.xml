@@ -3960,6 +3960,14 @@
         <translation locale="en">Briefly offer one-tap Undo after replacing text.</translation>
         <translation locale="zh-Hant">套用建議取代文字後，短暫顯示一鍵復原提示。</translation>
     </string>
+    <string name="gboard_custom_ai_highlight_diffs_title">
+        <translation locale="en">Highlight changes</translation>
+        <translation locale="zh-Hant">醒目提示變更內容</translation>
+    </string>
+    <string name="gboard_custom_ai_highlight_diffs_summary">
+        <translation locale="en">Subtly highlight added or edited words in AI suggestions.</translation>
+        <translation locale="zh-Hant">在 AI 建議中柔和標示新增或修改的字詞。</translation>
+    </string>
     <string name="gboard_custom_ai_thinking_title">
         <translation locale="en">Gemini thinking mode</translation>
         <translation locale="zh-Hant">Gemini 思考模式</translation>

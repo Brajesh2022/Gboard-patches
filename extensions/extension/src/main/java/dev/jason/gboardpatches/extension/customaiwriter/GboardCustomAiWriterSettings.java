@@ -33,6 +33,7 @@ public final class GboardCustomAiWriterSettings {
     public static final String KEY_NO_CHANGE_FEEDBACK =
             "pref_custom_ai_writer_no_change_feedback";
     public static final String KEY_SHOW_UNDO_CHIP = "pref_custom_ai_writer_show_undo_chip";
+    public static final String KEY_HIGHLIGHT_DIFFS = "pref_custom_ai_writer_highlight_diffs";
     public static final String KEY_THINKING_MODE = "pref_custom_ai_writer_thinking_mode";
     public static final String KEY_PROMPTS_JSON = "pref_custom_ai_writer_prompts_json";
     /** Legacy v1 Gemini API key kept for seamless backward-compatible reads. */
@@ -62,6 +63,7 @@ public final class GboardCustomAiWriterSettings {
         public final boolean showCollectiveButton;
         public final String noChangeFeedbackMode;
         public final boolean showUndoChip;
+        public final boolean highlightDiffs;
         public final String thinkingMode;
         public final List<CustomAiPrompt> prompts;
 
@@ -74,6 +76,7 @@ public final class GboardCustomAiWriterSettings {
                 boolean showCollectiveButton,
                 String noChangeFeedbackMode,
                 boolean showUndoChip,
+                boolean highlightDiffs,
                 String thinkingMode,
                 List<CustomAiPrompt> prompts) {
             this.enabled = enabled;
@@ -88,6 +91,7 @@ public final class GboardCustomAiWriterSettings {
             this.showCollectiveButton = showCollectiveButton;
             this.noChangeFeedbackMode = normalizeFeedbackMode(noChangeFeedbackMode);
             this.showUndoChip = showUndoChip;
+            this.highlightDiffs = highlightDiffs;
             this.thinkingMode = normalizeThinkingMode(thinkingMode);
             this.prompts = Collections.unmodifiableList(new ArrayList<CustomAiPrompt>(prompts));
         }
@@ -175,6 +179,8 @@ public final class GboardCustomAiWriterSettings {
                 FEEDBACK_SUBTLE_PILL);
         boolean undo = GboardPatchesSettings.readRuntimeSetting(
                 context, PREF_FILE, prefs -> prefs.getBoolean(KEY_SHOW_UNDO_CHIP, true), true);
+        boolean highlightDiffs = GboardPatchesSettings.readRuntimeSetting(
+                context, PREF_FILE, prefs -> prefs.getBoolean(KEY_HIGHLIGHT_DIFFS, true), true);
         String thinking = GboardPatchesSettings.readRuntimeSetting(
                 context, PREF_FILE, prefs -> prefs.getString(KEY_THINKING_MODE, THINKING_OFF),
                 THINKING_OFF);
@@ -183,7 +189,7 @@ public final class GboardCustomAiWriterSettings {
         List<CustomAiPrompt> prompts = parsePromptsOrDefault(promptsJson);
         return new Snapshot(
                 enabled, spec.id, customBaseUrl, apiKey, model,
-                collective, feedback, undo, thinking, prompts);
+                collective, feedback, undo, highlightDiffs, thinking, prompts);
     }
 
     public static String apiKeyPrefKey(String providerId) {
@@ -404,6 +410,12 @@ public final class GboardCustomAiWriterSettings {
     public static boolean setShowUndoChip(Context context, boolean show) {
         SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context, PREF_FILE);
         return prefs != null && prefs.edit().putBoolean(KEY_SHOW_UNDO_CHIP, show).commit();
+    }
+
+    @SuppressLint("ApplySharedPref")
+    public static boolean setHighlightDiffs(Context context, boolean highlight) {
+        SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context, PREF_FILE);
+        return prefs != null && prefs.edit().putBoolean(KEY_HIGHLIGHT_DIFFS, highlight).commit();
     }
 
     @SuppressLint("ApplySharedPref")
