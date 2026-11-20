@@ -70,9 +70,6 @@ public final class GboardLongPressEmojiRuntime {
         if (softKeyView == null || metadata == null) {
             return metadata;
         }
-        if (isExcludedSoftKeyView(softKeyView)) {
-            return metadata;
-        }
         Object incoming = metadata;
         try {
             ClassLoader classLoader = metadata.getClass().getClassLoader();
@@ -81,7 +78,14 @@ public final class GboardLongPressEmojiRuntime {
             }
             GboardLongPressEmojiReflectionHandles handles = reflectionHandles(classLoader);
             Object original = unwrapOriginalMetadata(metadata);
+            // Always observe stock text LONG_PRESS templates (including Q-P top row!) before
+            // excluding non-A-M keys so accent-less keys (d, f, g, h, j, k, v, b, m) always have
+            // a genuine Gboard text popup template ready.
             handles.observeTextLongPressTemplate(original);
+
+            if (isExcludedSoftKeyView(softKeyView)) {
+                return metadata;
+            }
 
             GboardLongPressEmojiSettings.Snapshot snapshot =
                     GboardLongPressEmojiSettings.snapshot(softKeyView.getContext());
@@ -102,7 +106,8 @@ public final class GboardLongPressEmojiRuntime {
                         && cached.patchedMetadata != null) {
                     return cached.patchedMetadata;
                 }
-                Object patched = handles.prependLongPressEmoji(original, emoji);
+                Object patched = handles.prependLongPressEmoji(
+                        softKeyView.getContext(), original, emoji);
                 if (patched == null) {
                     return original;
                 }

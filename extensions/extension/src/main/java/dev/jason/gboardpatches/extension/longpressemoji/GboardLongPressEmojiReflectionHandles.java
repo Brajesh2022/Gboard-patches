@@ -1,5 +1,8 @@
 package dev.jason.gboardpatches.extension.longpressemoji;
 
+import android.content.Context;
+import android.util.TypedValue;
+
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -14,6 +17,8 @@ import java.util.List;
 final class GboardLongPressEmojiReflectionHandles {
     static final int PRIMARY_LABEL_VIEW_ID = 0x7f0b05f5;
     static final int PLAIN_TEXT_KEYCODE = -0x2719;
+    private static final int TEXT_POPUP_LAYOUT_ATTR_ID = 0x7f04027f;
+    private static final int SINGLE_POPUP_LAYOUT_ATTR_ID = 0x7f040271;
 
     private static final String SOFT_KEY_VIEW_CLASS =
             "com.google.android.libraries.inputmethod.widgets.SoftKeyView";
@@ -60,6 +65,7 @@ final class GboardLongPressEmojiReflectionHandles {
     private final Object commitIntention;
 
     private volatile Object observedTextLongPressTemplate;
+    private volatile int observedPopupLayoutResId;
 
     GboardLongPressEmojiReflectionHandles(ClassLoader classLoader) throws Throwable {
         Class<?> softKeyViewClass = resolve(classLoader, SOFT_KEY_VIEW_CLASS);
@@ -156,8 +162,8 @@ final class GboardLongPressEmojiReflectionHandles {
     }
 
     /**
-     * Captures a genuine stock text LONG_PRESS ActionDef (e.g., from q/w/e/a) so keys without
-     * stock accents (f, g, h, j, k, v, b, m) clone Gboard's real text popup layout & flags.
+     * Captures a genuine stock text LONG_PRESS ActionDef (e.g., from q/w/e/a/s) so keys without
+     * stock accents (d, f, g, h, j, k, v, b, m) clone Gboard's real text popup layout & flags.
      */
     void observeTextLongPressTemplate(Object metadata) throws Throwable {
         if (observedTextLongPressTemplate != null || metadata == null) {
@@ -171,14 +177,24 @@ final class GboardLongPressEmojiReflectionHandles {
         if (popupLayout == 0) {
             return;
         }
-        String[] labels = popupLabels(longPress);
+        if (observedPopupLayoutResId == 0) {
+            observedPopupLayoutResId = popupLayout;
+        }
+        Object[] entries = extractEntries(longPress);
+        if (entries.length == 0 || entries[0] == null) {
+            return;
+        }
+        Object firstPayload = entryPayloadField.get(entries[0]);
         int[] icons = popupIcons(longPress);
-        if (labels.length > 0 && labels[0] != null && !labels[0].isBlank() && icons.length == 0) {
+        boolean firstIsIcon = icons.length > 0 && icons[0] != 0;
+        if (firstPayload instanceof CharSequence && !firstPayload.toString().isBlank()
+                && !firstIsIcon) {
             observedTextLongPressTemplate = longPress;
+            observedPopupLayoutResId = popupLayout;
         }
     }
 
-    Object prependLongPressEmoji(Object metadata, String emoji) throws Throwable {
+    Object prependLongPressEmoji(Context context, Object metadata, String emoji) throws Throwable {
         if (metadata == null || emoji == null || emoji.isEmpty()) {
             return null;
         }
@@ -218,17 +234,23 @@ final class GboardLongPressEmojiReflectionHandles {
             }
         } else {
             Object template = observedTextLongPressTemplate;
-            if (template == null) {
-                return null;
+            if (template != null) {
+                copyActionMethod.invoke(actionBuilder, template);
+                actionBuilderTypeField.set(actionBuilder, longPressActionType);
+            } else {
+                int resolvedPopupLayout = resolvePopupLayoutResId(context);
+                if (resolvedPopupLayout == 0) {
+                    return null;
+                }
+                actionBuilderTypeField.set(actionBuilder, longPressActionType);
+                actionBuilderPopupLayoutField.setInt(actionBuilder, resolvedPopupLayout);
             }
-            copyActionMethod.invoke(actionBuilder, template);
-            actionBuilderTypeField.set(actionBuilder, longPressActionType);
 
             Object singleEntry = Array.newInstance(actionEntryClass, 1);
             Array.set(singleEntry, 0, emojiEntry);
             setActionEntriesMethod.invoke(actionBuilder, singleEntry);
             setPopupLabelsMethod.invoke(actionBuilder, (Object) new String[]{emoji});
-            actionBuilderIconsField.set(actionBuilder, new int[0]);
+            actionBuilderIconsField.set(actionBuilder, new int[]{0});
         }
 
         Object patchedAction = buildActionMethod.invoke(actionBuilder);
@@ -239,6 +261,29 @@ final class GboardLongPressEmojiReflectionHandles {
         copyMetadataMethod.invoke(metadataBuilder, metadata);
         putActionMethod.invoke(metadataBuilder, patchedAction);
         return buildMetadataMethod.invoke(metadataBuilder);
+    }
+
+    private int resolvePopupLayoutResId(Context context) {
+        int observed = observedPopupLayoutResId;
+        if (observed != 0) {
+            return observed;
+        }
+        int resolved = resolveThemeAttrResourceId(context, TEXT_POPUP_LAYOUT_ATTR_ID);
+        if (resolved != 0) {
+            return resolved;
+        }
+        return resolveThemeAttrResourceId(context, SINGLE_POPUP_LAYOUT_ATTR_ID);
+    }
+
+    private static int resolveThemeAttrResourceId(Context context, int attrId) {
+        if (context == null || context.getTheme() == null) {
+            return 0;
+        }
+        TypedValue typedValue = new TypedValue();
+        boolean resolved = context.getTheme().resolveAttribute(attrId, typedValue, true);
+        return resolved && typedValue.resourceId != 0 && typedValue.resourceId != attrId
+                ? typedValue.resourceId
+                : 0;
     }
 
     void scheduleLongPress(Object pointerTracker) throws Throwable {
@@ -308,12 +353,29 @@ final class GboardLongPressEmojiReflectionHandles {
 
     private Object[] extractEntries(Object action) throws IllegalAccessException {
         Object value = action == null ? null : actionEntriesField.get(action);
-        return value instanceof List<?> entries ? entries.toArray() : new Object[0];
+        if (value instanceof List<?> entries) {
+            return entries.toArray();
+        }
+        if (value instanceof Object[] array) {
+            return array;
+        }
+        return new Object[0];
     }
 
     private String[] popupLabels(Object action) throws IllegalAccessException {
         Object value = action == null ? null : popupLabelsField.get(action);
-        return value instanceof List<?> labels ? labels.toArray(new String[0]) : new String[0];
+        if (value instanceof List<?> labels) {
+            String[] result = new String[labels.size()];
+            for (int i = 0; i < labels.size(); i++) {
+                Object item = labels.get(i);
+                result[i] = item instanceof CharSequence ? item.toString() : null;
+            }
+            return result;
+        }
+        if (value instanceof String[] array) {
+            return array;
+        }
+        return new String[0];
     }
 
     private int[] popupIcons(Object action) throws IllegalAccessException {
