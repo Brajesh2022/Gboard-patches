@@ -2784,6 +2784,18 @@
         <translation locale="en">Restore Patches settings</translation>
         <translation locale="zh-Hant">還原 Patches 設定</translation>
     </string>
+    <string name="gboard_patches_backup_restore_bboard_defaults_title">
+        <translation locale="en">Restore Bboard defaults</translation>
+        <translation locale="zh-Hant">還原 Bboard 預設設定</translation>
+    </string>
+    <string name="gboard_patches_backup_restore_bboard_defaults_summary">
+        <translation locale="en">Review and apply the bundled Bboard default settings preset.</translation>
+        <translation locale="zh-Hant">檢視並套用內建的 Bboard 預設設定檔。</translation>
+    </string>
+    <string name="gboard_patches_backup_restore_bboard_defaults_unavailable">
+        <translation locale="en">Bundled Bboard default settings are unavailable.</translation>
+        <translation locale="zh-Hant">找不到內建的 Bboard 預設設定檔。</translation>
+    </string>
     <string name="gboard_patches_backup_export_done">
         <translation locale="en">Patches backup exported.</translation>
         <translation locale="zh-Hant">已匯出 Patches 備份。</translation>

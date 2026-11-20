@@ -681,6 +681,7 @@ class GboardPortProductCatalogContractTest {
             "advanced_voice_typing" to "version-sensitive",
             "ai_writing_tools" to "version-sensitive",
             "backup_restore" to "version-neutral-extension",
+            "bboard_branding" to "version-neutral-extension",
             "change_emoji_size" to "version-sensitive",
             "clipboard_custom_character_limit" to "version-sensitive",
             "clipboard_enhancements" to "version-sensitive",

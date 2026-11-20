@@ -27,6 +27,8 @@ import dev.jason.gboardpatches.patches.gboard.features.bluetoothmicrophone.gboar
 import dev.jason.gboardpatches.patches.gboard.features.bluetoothmicrophone.gboardBluetoothMicrophoneFlagValuePatch
 import dev.jason.gboardpatches.patches.gboard.features.backuprestore.gboardBackupRestoreFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.backuprestore.gboardBackupRestoreManifestPatch
+import dev.jason.gboardpatches.patches.gboard.features.bboardbranding.gboardBboardBrandingFeatureMarkerPatch
+import dev.jason.gboardpatches.patches.gboard.features.bboardbranding.gboardBboardBrandingResourcePatch
 import dev.jason.gboardpatches.patches.gboard.features.calculator.gboardCalculatorFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.calculator.gboardCalculatorLifecyclePatch
 import dev.jason.gboardpatches.patches.gboard.features.about.gboardAboutPageResourcePatch
@@ -882,6 +884,24 @@ val gboardZhuyinBottomRowWeightPatch = gboardPublicResourcePatch(
 }
 
 @Suppress("unused")
+val gboardBboardBrandingPatch = gboardPublicResourcePatch(
+    featureId = "bboard_branding",
+    name = "Bboard Branding",
+    description = "將 App 名稱設為 Bboard、套用 Bboard 四色圖示，並在初次安裝時自動套用預設設定\n" +
+        "Set the app display name to Bboard, apply the Bboard 4-color launcher icon, " +
+        "and seed bundled default settings once on fresh install.",
+    default = true
+) {
+    compatibleWith(COMPATIBILITY_GBOARD)
+
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardBboardBrandingFeatureMarkerPatch,
+        gboardBboardBrandingResourcePatch,
+    )
+}
+
+@Suppress("unused")
 val gboardPackageRenamePatch = gboardPublicResourcePatch(
     featureId = "package_rename",
     name = "Package Rename",
@@ -980,6 +1000,7 @@ object GboardPublishedPatchCatalog {
         gboardSettingsHomepagePatch,
         gboardLatinGlobeKeyIgnoreIntervalPatch,
         gboardZhuyinBottomRowWeightPatch,
+        gboardBboardBrandingPatch,
         gboardPackageRenamePatch,
         gboardSignatureBypassPatch,
     ).filterTo(linkedSetOf()) { patch -> patch.name != null }

@@ -10,6 +10,7 @@ import java.util.Set;
 
 import dev.jason.gboardpatches.extension.R;
 import dev.jason.gboardpatches.extension.backuprestore.flagstore.GboardFlagStoreSettingsFeature;
+import dev.jason.gboardpatches.extension.bboard.GboardBboardDefaultSettingsSeeder;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesIcons;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettingsContract;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesFeatureAvailability;
@@ -79,6 +80,14 @@ public final class GboardBackupRestoreSettingsFeature
                 null,
                 true,
                 () -> importPatches(host)));
+        if (GboardPatchesFeatureAvailability.hasFeature(
+                context, GboardPatchesFeatureAvailability.FEATURE_BBOARD_BRANDING)) {
+            patchesRows.add(new GboardPatchesSettingsContract.CommandRow(
+                    text(context, R.string.gboard_patches_backup_restore_bboard_defaults_title),
+                    text(context, R.string.gboard_patches_backup_restore_bboard_defaults_summary),
+                    true,
+                    () -> restoreBboardDefaults(host)));
+        }
 
         List<GboardPatchesSettingsContract.Row> flagRows = Collections.singletonList(
                 new GboardPatchesSettingsContract.CommandRow(
@@ -135,6 +144,24 @@ public final class GboardBackupRestoreSettingsFeature
                                 R.string.gboard_patches_backup_restore_failed));
                     }
                 });
+    }
+
+    private static void restoreBboardDefaults(GboardPatchesSettingsContract.FeatureHost host) {
+        try {
+            String json = GboardBboardDefaultSettingsSeeder.readBundledDefaultsJson(
+                    host.getContext());
+            if (json == null || json.trim().isEmpty()) {
+                GboardPatchesSettingsContract.showMessage(host, text(
+                        host.getContext(),
+                        R.string.gboard_patches_backup_restore_bboard_defaults_unavailable));
+                return;
+            }
+            showModuleSelection(host, json, GboardPatchesBackupManager.inspectBackup(json));
+        } catch (Throwable failure) {
+            GboardPatchesSettingsContract.showMessage(host, text(
+                    host.getContext(),
+                    R.string.gboard_patches_backup_restore_failed));
+        }
     }
 
     private static void showModuleSelection(GboardPatchesSettingsContract.FeatureHost host,

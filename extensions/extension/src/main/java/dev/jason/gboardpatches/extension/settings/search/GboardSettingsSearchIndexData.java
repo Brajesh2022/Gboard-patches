@@ -291,6 +291,7 @@ final class GboardSettingsSearchIndexData {
             {42, R.string.gboard_patches_backup_restore_title, R.string.gboard_patches_backup_restore_summary, 1},
             {42, R.string.gboard_patches_backup_export_title, 0, 0},
             {42, R.string.gboard_patches_backup_restore_action_title, 0, 0},
+            {42, R.string.gboard_patches_backup_restore_bboard_defaults_title, R.string.gboard_patches_backup_restore_bboard_defaults_summary, 0},
             {43, R.string.gboard_flag_store_replacement_title, 0, 1},
             {43, R.string.gboard_flag_store_replacement_export_file, 0, 0},
             {43, R.string.gboard_flag_store_replacement_choose_title, 0, 0},

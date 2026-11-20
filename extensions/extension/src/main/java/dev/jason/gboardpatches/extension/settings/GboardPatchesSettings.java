@@ -7,6 +7,8 @@ import android.os.UserManager;
 
 import java.util.function.Function;
 
+import dev.jason.gboardpatches.extension.bboard.GboardBboardDefaultSettingsSeeder;
+
 public final class GboardPatchesSettings {
     public static final String PREF_FILE = "gboard_patches_settings";
     public static final String PREF_KEY_SETTINGS_UI_LANGUAGE =
@@ -24,6 +26,7 @@ public final class GboardPatchesSettings {
         if (lookupContext == null) {
             throw new IllegalStateException("Context required for Gboard patch settings.");
         }
+        GboardBboardDefaultSettingsSeeder.ensureSeededIfNeeded(lookupContext);
         return lookupContext.getSharedPreferences(PREF_FILE, Context.MODE_PRIVATE);
     }
 
@@ -62,9 +65,11 @@ public final class GboardPatchesSettings {
         try {
             Context applicationContext = context.getApplicationContext();
             Context lookupContext = applicationContext != null ? applicationContext : context;
-            return lookupContext == null
-                    ? null
-                    : lookupContext.getSharedPreferences(prefFile, Context.MODE_PRIVATE);
+            if (lookupContext == null) {
+                return null;
+            }
+            GboardBboardDefaultSettingsSeeder.ensureSeededIfNeeded(lookupContext);
+            return lookupContext.getSharedPreferences(prefFile, Context.MODE_PRIVATE);
         } catch (Throwable unavailable) {
             return null;
         }
