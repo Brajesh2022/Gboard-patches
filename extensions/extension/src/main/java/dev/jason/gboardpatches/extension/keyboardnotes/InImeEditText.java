@@ -55,7 +55,7 @@ public final class InImeEditText extends EditText {
     private final float selectionCornerPx;
     private final float handleRadiusPx;
     private final float handleHitRadiusPx;
-    private final float handleDragLiftPx;
+    private final float handleHitBiasYPx;
     private final int touchSlop;
     private final int doubleTapSlop;
     private final long longPressTimeoutMs;
@@ -77,6 +77,8 @@ public final class InImeEditText extends EditText {
     private int dragMode = DRAG_NONE;
     private int dragAnchorStart;
     private int dragAnchorEnd;
+    private float dragTouchOffsetX;
+    private float dragTouchOffsetY;
     private long lastTapUpTimeMs;
     private float lastTapUpX;
     private float lastTapUpY;
@@ -87,8 +89,8 @@ public final class InImeEditText extends EditText {
         this.caretWidthPx = Math.max(2f, 2f * density);
         this.selectionCornerPx = 3f * density;
         this.handleRadiusPx = 7.5f * density;
-        this.handleHitRadiusPx = 28f * density;
-        this.handleDragLiftPx = 14f * density;
+        this.handleHitRadiusPx = 30f * density;
+        this.handleHitBiasYPx = 4f * density;
         ViewConfiguration vc = ViewConfiguration.get(context);
         this.touchSlop = vc.getScaledTouchSlop();
         this.doubleTapSlop = vc.getScaledDoubleTapSlop();
@@ -364,10 +366,14 @@ public final class InImeEditText extends EditText {
                         cursorListener.onFieldTapped(this);
                     }
                     if (hitHandle == DRAG_CURSOR_HANDLE) {
-                        updateMagnifierForOffset(Math.max(0, getSelectionEnd()), false);
+                        int cursorOffset = Math.max(0, getSelectionEnd());
+                        captureDragTouchOffset(cursorOffset, false, downX, downY);
+                        updateMagnifierForOffset(cursorOffset, false);
                     } else if (hitHandle == DRAG_START_HANDLE) {
+                        captureDragTouchOffset(dragAnchorStart, false, downX, downY);
                         updateMagnifierForOffset(dragAnchorStart, false);
                     } else if (hitHandle == DRAG_END_HANDLE) {
+                        captureDragTouchOffset(dragAnchorEnd, true, downX, downY);
                         updateMagnifierForOffset(dragAnchorEnd, true);
                     }
                     notifyCursorChanged();
@@ -555,7 +561,7 @@ public final class InImeEditText extends EditText {
         if (text == null || text.length() == 0) {
             return;
         }
-        int offset = safeOffsetForPosition(x, y - handleDragLiftPx);
+        int offset = safeOffsetForPosition(x - dragTouchOffsetX, y - dragTouchOffsetY);
         Selection.setSelection(text, offset);
         invalidate();
         updateMagnifierForOffset(offset, false);
@@ -566,7 +572,7 @@ public final class InImeEditText extends EditText {
         if (text == null || text.length() == 0) {
             return;
         }
-        int offset = safeOffsetForPosition(x, y - handleDragLiftPx);
+        int offset = safeOffsetForPosition(x - dragTouchOffsetX, y - dragTouchOffsetY);
         int focusOffset = offset;
         boolean focusIsEnd = (dragMode == DRAG_END_HANDLE);
         if (dragMode == DRAG_START_HANDLE) {
@@ -648,8 +654,10 @@ public final class InImeEditText extends EditText {
             }
             float[] startPos = computeHandleCenter(layout, selMin, true);
             float[] endPos = computeHandleCenter(layout, selMax, false);
-            double distStart = Math.hypot(touchX - startPos[0], touchY - startPos[1]);
-            double distEnd = Math.hypot(touchX - endPos[0], touchY - endPos[1]);
+            double distStart = Math.hypot(
+                    touchX - startPos[0], touchY - (startPos[1] + handleHitBiasYPx));
+            double distEnd = Math.hypot(
+                    touchX - endPos[0], touchY - (endPos[1] + handleHitBiasYPx));
             if (distStart <= handleHitRadiusPx && distStart <= distEnd) {
                 return DRAG_START_HANDLE;
             }
@@ -665,12 +673,39 @@ public final class InImeEditText extends EditText {
             float spacingBottom = (line < layout.getLineCount() - 1) ? layout.getSpacingAdd() : 0f;
             float lineBottom = getTotalPaddingTop() + layout.getLineBottom(line) - spacingBottom
                     - getScrollY();
-            float cy = lineBottom + handleRadiusPx * 1.35f;
+            float cy = lineBottom + handleRadiusPx * 1.35f + handleHitBiasYPx;
             if (Math.hypot(touchX - anchorX, touchY - cy) <= handleHitRadiusPx) {
                 return DRAG_CURSOR_HANDLE;
             }
         }
         return DRAG_NONE;
+    }
+
+    /**
+     * Records the exact touch delta relative to the handle's text-line anchor so grabbing the
+     * lower tail of any teardrop handle never jumps lines and tracks 1:1 with the thumb.
+     */
+    private void captureDragTouchOffset(int rawOffset, boolean isEndEdge,
+            float touchX, float touchY) {
+        Layout layout = getLayout();
+        int len = length();
+        if (layout == null || len == 0) {
+            dragTouchOffsetX = 0f;
+            dragTouchOffsetY = 0f;
+            return;
+        }
+        int clamped = Math.max(0, Math.min(rawOffset, len));
+        int line = (isEndEdge && clamped > 0)
+                ? layout.getLineForOffset(clamped - 1)
+                : layout.getLineForOffset(clamped);
+        float anchorX = computeOffsetX(layout, line, clamped, isEndEdge);
+        float spacingBottom = (line < layout.getLineCount() - 1) ? layout.getSpacingAdd() : 0f;
+        float lineTop = getTotalPaddingTop() + layout.getLineTop(line) - getScrollY();
+        float lineBottom = getTotalPaddingTop() + layout.getLineBottom(line) - spacingBottom
+                - getScrollY();
+        float anchorCenterY = (lineTop + lineBottom) * 0.5f;
+        dragTouchOffsetX = touchX - anchorX;
+        dragTouchOffsetY = touchY - anchorCenterY;
     }
 
     private float[] computeHandleCenter(Layout layout, int offset, boolean isStart) {
