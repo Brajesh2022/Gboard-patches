@@ -77,6 +77,16 @@ public final class KeyboardNotesTest {
         // Pinned notes always precede unpinned notes; newer unpinned prepends above older.
         assertEquals(Arrays.asList("c", "b", "a"), ids(list));
 
+        // Modifying an older unpinned note moves it to the top of the unpinned section.
+        KeyboardNote editedA = new KeyboardNote("a", "Alpha", "Body A edited", false, 4L);
+        list = GboardKeyboardNotesSettings.applyUpsert(list, editedA);
+        assertEquals(Arrays.asList("c", "a", "b"), ids(list));
+
+        // Modifying 'b' moves it back above 'a' while keeping pinned 'c' first.
+        KeyboardNote editedB = new KeyboardNote("b", "Beta", "Body B edited", false, 5L);
+        list = GboardKeyboardNotesSettings.applyUpsert(list, editedB);
+        assertEquals(Arrays.asList("c", "b", "a"), ids(list));
+
         // Toggle pin on 'a' moves it to top of pinned group.
         list = GboardKeyboardNotesSettings.applyTogglePin(list, "a");
         assertEquals(Arrays.asList("a", "c", "b"), ids(list));

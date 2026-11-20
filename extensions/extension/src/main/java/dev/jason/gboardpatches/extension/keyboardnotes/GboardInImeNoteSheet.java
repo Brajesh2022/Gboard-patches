@@ -58,12 +58,15 @@ final class GboardInImeNoteSheet {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private String editingNoteId;
+    private final String initialTitle;
+    private final String initialBody;
     private final boolean pinned;
     private boolean finished;
 
     private PopupWindow popup;
     private FrameLayout backdrop;
     private FrameLayout sheetContainer;
+    private LinearLayout deleteConfirmBar;
     private LinearLayout floatingSelectionPill;
     private InImeMagnifierView magnifierView;
     private InImeEditText titleInput;
@@ -92,6 +95,8 @@ final class GboardInImeNoteSheet {
         this.palette = NotesPalette.from(context);
         this.listener = listener;
         this.editingNoteId = existing != null ? existing.id : null;
+        this.initialTitle = existing != null ? existing.title : "";
+        this.initialBody = existing != null ? existing.body : "";
         this.pinned = existing != null && existing.pinned;
     }
 
@@ -217,7 +222,7 @@ final class GboardInImeNoteSheet {
             if (existing != null) {
                 ImageView deleteBtn = buildIconButton(
                         NotesIcons.DELETE, palette.dangerText, 19, "Delete note",
-                        this::deleteAndClose);
+                        this::toggleDeleteConfirmation);
                 LinearLayout.LayoutParams delLp =
                         (LinearLayout.LayoutParams) deleteBtn.getLayoutParams();
                 delLp.setMarginStart(dp(2));
@@ -249,6 +254,15 @@ final class GboardInImeNoteSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
             hairlineLp.setMargins(dp(8), dp(2), dp(8), dp(4));
             content.addView(hairline, hairlineLp);
+
+            if (existing != null) {
+                deleteConfirmBar = buildDeleteConfirmationBar();
+                deleteConfirmBar.setVisibility(View.GONE);
+                LinearLayout.LayoutParams confirmLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                confirmLp.setMargins(dp(6), dp(2), dp(6), dp(6));
+                content.addView(deleteConfirmBar, confirmLp);
+            }
 
             editorScroll = new NotesScrollContainer(context, palette);
             bodyInput = new InImeEditText(context, palette.accentTint);
@@ -295,6 +309,7 @@ final class GboardInImeNoteSheet {
 
                 @Override
                 public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    hideDeleteConfirmation();
                 }
 
                 @Override
@@ -927,11 +942,88 @@ final class GboardInImeNoteSheet {
             }
             return;
         }
+        String normalizedTitle = title.replace('\r', ' ').replace('\n', ' ').trim();
+        if (editingNoteId != null
+                && normalizedTitle.equals(initialTitle)
+                && body.equals(initialBody)) {
+            // Unchanged view/copy should not bump the note to the top.
+            return;
+        }
         KeyboardNote note = editingNoteId != null
                 ? new KeyboardNote(editingNoteId, title, body, pinned, now)
                 : KeyboardNote.createNew(title, body, pinned, now);
         GboardKeyboardNotesSettings.upsertNote(context, note);
         editingNoteId = note.id;
+    }
+
+    @SuppressLint("SetTextI18n")
+    private LinearLayout buildDeleteConfirmationBar() {
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(roundedStroke(
+                palette.cardSurface,
+                NotesPalette.withAlpha(palette.dangerText, 0x44),
+                dp(14),
+                dp(1)));
+        bar.setPadding(dp(12), dp(6), dp(6), dp(6));
+
+        TextView prompt = new TextView(context);
+        prompt.setText("Delete this note?");
+        prompt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        prompt.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        prompt.setTextColor(palette.primaryText);
+        prompt.setSingleLine(true);
+        bar.addView(prompt, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView cancelBtn = new TextView(context);
+        cancelBtn.setText("Cancel");
+        cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        cancelBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        cancelBtn.setTextColor(palette.secondaryText);
+        cancelBtn.setGravity(Gravity.CENTER);
+        cancelBtn.setPadding(dp(12), 0, dp(12), 0);
+        cancelBtn.setBackground(rippleRounded(0x00000000, palette.ripple, dp(15)));
+        cancelBtn.setClickable(true);
+        cancelBtn.setFocusable(true);
+        cancelBtn.setOnClickListener(v -> hideDeleteConfirmation());
+        bar.addView(cancelBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+
+        TextView confirmBtn = new TextView(context);
+        confirmBtn.setText("Delete");
+        confirmBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        confirmBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        confirmBtn.setTextColor(palette.dangerText);
+        confirmBtn.setGravity(Gravity.CENTER);
+        confirmBtn.setPadding(dp(14), 0, dp(14), 0);
+        confirmBtn.setBackground(rippleRounded(
+                NotesPalette.withAlpha(palette.dangerText, 0x22),
+                palette.ripple,
+                dp(16)));
+        confirmBtn.setClickable(true);
+        confirmBtn.setFocusable(true);
+        confirmBtn.setOnClickListener(v -> deleteAndClose());
+        LinearLayout.LayoutParams confirmLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        confirmLp.setMarginStart(dp(4));
+        bar.addView(confirmBtn, confirmLp);
+        return bar;
+    }
+
+    private void toggleDeleteConfirmation() {
+        if (deleteConfirmBar == null) {
+            return;
+        }
+        boolean show = deleteConfirmBar.getVisibility() != View.VISIBLE;
+        deleteConfirmBar.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void hideDeleteConfirmation() {
+        if (deleteConfirmBar != null && deleteConfirmBar.getVisibility() == View.VISIBLE) {
+            deleteConfirmBar.setVisibility(View.GONE);
+        }
     }
 
     private void saveAndCloseToKeyboard() {
