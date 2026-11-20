@@ -53,6 +53,16 @@ internal enum class GboardSoftKeyFamilyFeature(
             RuntimeCallId.LONG_PRESS_QUICK_ACTIONS_RUNTIME_MAYBE_PATCH_METADATA,
         ),
     ),
+    LONG_PRESS_EMOJI_KEYS(
+        beforeOrder = 350,
+        afterOrder = 500,
+        beforeRuntimeCalls = listOf(
+            RuntimeCallId.LONG_PRESS_EMOJI_KEYS_RUNTIME_PATCH_INCOMING_SOFT_KEY_METADATA,
+        ),
+        afterRuntimeCalls = listOf(
+            RuntimeCallId.LONG_PRESS_EMOJI_KEYS_RUNTIME_AFTER_SOFT_KEY_BOUND,
+        ),
+    ),
     SPACEBAR_LOGO(
         beforeOrder = 400,
         afterOrder = 100,
@@ -337,6 +347,7 @@ internal fun MutableMethod.applySelectedSoftKeyFamily(
 internal fun GboardSoftKeyFamilyFeature.beforeDelegate(): String = when (this) {
     GboardSoftKeyFamilyFeature.ZHUYIN_TOGGLE,
     GboardSoftKeyFamilyFeature.TOP_ROW_SWIPE,
+    GboardSoftKeyFamilyFeature.LONG_PRESS_EMOJI_KEYS,
     GboardSoftKeyFamilyFeature.ZHUYIN_SLIDE,
     GboardSoftKeyFamilyFeature.CUSTOM_SYMBOLS,
     -> metadataTransformDelegate(beforeRuntimeCalls.single(), "p0, p1")
@@ -360,6 +371,7 @@ internal fun GboardSoftKeyFamilyFeature.afterDelegate(): String = when (this) {
     GboardSoftKeyFamilyFeature.TOP_ROW_SWIPE,
     GboardSoftKeyFamilyFeature.ZHUYIN_BOTTOM_ROW,
     GboardSoftKeyFamilyFeature.ZHUYIN_TOGGLE,
+    GboardSoftKeyFamilyFeature.LONG_PRESS_EMOJI_KEYS,
     -> emitSoftKeyRuntimeCall(afterRuntimeCalls.single(), "p0")
     else -> error("$this has no after-stock contribution")
 }

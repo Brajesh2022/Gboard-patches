@@ -30,6 +30,8 @@ import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.view.WindowManager;
 import android.view.animation.DecelerateInterpolator;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputConnection;
@@ -100,6 +102,9 @@ final class CustomAiVocabularySheet {
 
     private GeminiApiClient.CancellationHandle activeSearch;
     private Runnable dismissToastRunnable;
+    private ViewTreeObserver.OnGlobalLayoutListener hostGlobalLayoutListener;
+    private View.OnLayoutChangeListener hostLayoutChangeListener;
+    private final Runnable syncPopupRunnable = this::syncPopupAboveGboard;
 
     private CustomAiVocabularySheet(
             Context context,
@@ -164,7 +169,7 @@ final class CustomAiVocabularySheet {
             popupWidthPx = Math.max(dp(260), host.getWidth());
             int gboardTop = findVisibleGboardTop(host);
             int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
-            lastPopupHeightPx = Math.max(dp(200), gboardTop);
+            lastPopupHeightPx = Math.max(dp(120), gboardTop);
             int topSafeInset = dp(40);
             int availableForResults = Math.max(dp(110), lastPopupHeightPx - topSafeInset - dp(76));
             maxResultsHeightPx = Math.min(
@@ -390,7 +395,10 @@ final class CustomAiVocabularySheet {
 
             int[] hostLoc = new int[2];
             host.getLocationOnScreen(hostLoc);
-            popup.showAtLocation(host, Gravity.TOP | Gravity.START, hostLoc[0], 0);
+            // Layer beneath Gboard's IME window (TYPE_INPUT_METHOD) so Gboard's long-press
+            // popups & key previews always draw cleanly ON TOP of the Vocabulary sheet.
+            showPopupBelowImePopups(popup, host, hostLoc[0]);
+            attachHostLayoutTrackers();
 
             sheetContainer.setAlpha(0f);
             sheetContainer.setTranslationY(dp(12));
@@ -778,6 +786,7 @@ final class CustomAiVocabularySheet {
     }
 
     private void teardownWindow(boolean restoreHostKeyboard) {
+        detachHostLayoutTrackers();
         cancelToast();
         if (searchInput != null) {
             searchInput.setActiveField(false);
@@ -799,6 +808,65 @@ final class CustomAiVocabularySheet {
         }
     }
 
+    private void showPopupBelowImePopups(PopupWindow target, View anchor, int x) {
+        try {
+            target.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_MEDIA);
+            target.showAtLocation(anchor, Gravity.TOP | Gravity.START, x, 0);
+        } catch (Throwable ignored) {
+            target.setWindowLayoutType(WindowManager.LayoutParams.TYPE_APPLICATION_PANEL);
+            target.showAtLocation(anchor, Gravity.TOP | Gravity.START, x, 0);
+        }
+    }
+
+    private void attachHostLayoutTrackers() {
+        detachHostLayoutTrackers();
+        if (host == null) {
+            return;
+        }
+        hostLayoutChangeListener = (v, l, t, r, b, ol, ot, orr, ob) -> schedulePopupSync();
+        host.addOnLayoutChangeListener(hostLayoutChangeListener);
+        try {
+            ViewTreeObserver vto = host.getViewTreeObserver();
+            if (vto != null && vto.isAlive()) {
+                hostGlobalLayoutListener = this::schedulePopupSync;
+                vto.addOnGlobalLayoutListener(hostGlobalLayoutListener);
+            }
+        } catch (Throwable ignored) {
+            // Layout change listener remains active.
+        }
+    }
+
+    private void detachHostLayoutTrackers() {
+        mainHandler.removeCallbacks(syncPopupRunnable);
+        if (host != null && hostLayoutChangeListener != null) {
+            try {
+                host.removeOnLayoutChangeListener(hostLayoutChangeListener);
+            } catch (Throwable ignored) {
+                // Safe detach.
+            }
+            hostLayoutChangeListener = null;
+        }
+        if (host != null && hostGlobalLayoutListener != null) {
+            try {
+                ViewTreeObserver vto = host.getViewTreeObserver();
+                if (vto != null && vto.isAlive()) {
+                    vto.removeOnGlobalLayoutListener(hostGlobalLayoutListener);
+                }
+            } catch (Throwable ignored) {
+                // Safe detach.
+            }
+            hostGlobalLayoutListener = null;
+        }
+    }
+
+    private void schedulePopupSync() {
+        if (finished || popup == null || !popup.isShowing()) {
+            return;
+        }
+        mainHandler.removeCallbacks(syncPopupRunnable);
+        mainHandler.post(syncPopupRunnable);
+    }
+
     private void syncPopupAboveGboard() {
         if (finished || popup == null || !popup.isShowing() || host == null
                 || !host.isAttachedToWindow()) {
@@ -806,7 +874,7 @@ final class CustomAiVocabularySheet {
         }
         try {
             int gboardTop = findVisibleGboardTop(host);
-            int newPopupHeight = Math.max(dp(200), gboardTop);
+            int newPopupHeight = Math.max(dp(120), gboardTop);
             int newWidth = Math.max(dp(260), host.getWidth());
             if (Math.abs(newPopupHeight - lastPopupHeightPx) > dp(2)
                     || newWidth != popupWidthPx) {
@@ -815,7 +883,7 @@ final class CustomAiVocabularySheet {
                 int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
                 int topSafeInset = dp(40);
                 int availableForResults = Math.max(
-                        dp(110), lastPopupHeightPx - topSafeInset - dp(76));
+                        dp(80), lastPopupHeightPx - topSafeInset - dp(76));
                 maxResultsHeightPx = Math.min(
                         availableForResults,
                         Math.max(dp(160), Math.round(screenHeight * 0.36f)));
@@ -873,30 +941,39 @@ final class CustomAiVocabularySheet {
     private int findVisibleGboardTop(FrameLayout root) {
         int[] hostLoc = new int[2];
         root.getLocationOnScreen(hostLoc);
-        int found = findTopmostVisibleBand(root, root, hostLoc[1], Integer.MAX_VALUE, 0);
+        int screenHeight = context.getResources().getDisplayMetrics().heightPixels;
+        int maxBandHeight = Math.round(screenHeight * 0.82f);
+        int minBandTop = dp(48);
+        int bestTop = Integer.MAX_VALUE;
+        if (root.getHeight() >= dp(36) && root.getHeight() < maxBandHeight
+                && hostLoc[1] >= minBandTop) {
+            bestTop = hostLoc[1];
+        }
+        int found = findTopmostVisibleBand(
+                root, root, hostLoc[1], maxBandHeight, minBandTop, bestTop, 0);
         return found == Integer.MAX_VALUE ? hostLoc[1] : found;
     }
 
     private int findTopmostVisibleBand(FrameLayout root, View current, int hostTop,
-            int bestTop, int depth) {
+            int maxBandHeight, int minBandTop, int bestTop, int depth) {
         if (current == null || depth > 14 || current.getVisibility() != View.VISIBLE
-                || !current.isAttachedToWindow()) {
+                || !current.isAttachedToWindow() || current.getAlpha() <= 0.01f) {
             return bestTop;
         }
         if (current != root
-                && current.getWidth() >= Math.round(root.getWidth() * 0.85f)
-                && current.getHeight() >= dp(36)
-                && current.getHeight() < Math.round(root.getHeight() * 0.98f)) {
+                && current.getWidth() >= Math.round(root.getWidth() * 0.80f)
+                && current.getHeight() >= dp(32)
+                && current.getHeight() < maxBandHeight) {
             int[] loc = new int[2];
             current.getLocationOnScreen(loc);
-            if (loc[1] >= hostTop) {
+            if (loc[1] >= hostTop && loc[1] >= minBandTop) {
                 bestTop = Math.min(bestTop, loc[1]);
             }
         }
         if (current instanceof ViewGroup group) {
             for (int index = 0; index < group.getChildCount(); index++) {
                 bestTop = findTopmostVisibleBand(root, group.getChildAt(index), hostTop,
-                        bestTop, depth + 1);
+                        maxBandHeight, minBandTop, bestTop, depth + 1);
             }
         }
         return bestTop;

@@ -45,6 +45,8 @@ public final class GboardPatchesFeatureAvailability {
             "dev.jason.gboardpatches.feature.custom_ai_writer";
     public static final String FEATURE_KEYBOARD_NOTES =
             "dev.jason.gboardpatches.feature.keyboard_notes";
+    public static final String FEATURE_LONG_PRESS_EMOJI_KEYS =
+            "dev.jason.gboardpatches.feature.long_press_emoji_keys";
     public static final String FEATURE_TOP_ROW_SWIPE =
             "dev.jason.gboardpatches.feature.top_row_swipe";
     public static final String FEATURE_DEVELOPER_OPTIONS =

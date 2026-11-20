@@ -28,6 +28,7 @@ internal fun interface GboardPointerOwnerTransformation {
 internal enum class GboardPointerOwnerFeature {
     ENGLISH_QWERTY,
     LONG_PRESS_QUICK_ACTIONS,
+    LONG_PRESS_EMOJI_KEYS,
     TOP_ROW_SWIPE,
     ZHUYIN_SLIDE,
 }
@@ -40,6 +41,7 @@ internal data class GboardPointerOwnerFeatureSpec(
 internal val GBOARD_POINTER_OWNER_COMPOSITION_ORDER = listOf(
     GboardPointerOwnerFeature.ENGLISH_QWERTY,
     GboardPointerOwnerFeature.LONG_PRESS_QUICK_ACTIONS,
+    GboardPointerOwnerFeature.LONG_PRESS_EMOJI_KEYS,
     GboardPointerOwnerFeature.TOP_ROW_SWIPE,
     GboardPointerOwnerFeature.ZHUYIN_SLIDE,
 )
@@ -369,6 +371,13 @@ private val POINTER_RUNTIME_CALLS_BY_FEATURE = mapOf(
             "V",
         ),
     ),
+    GboardPointerOwnerFeature.LONG_PRESS_EMOJI_KEYS to listOf(
+        pointerRuntimeAbi(
+            RuntimeCallId.LONG_PRESS_EMOJI_KEYS_RUNTIME_MAYBE_ENSURE_LONG_PRESS_SCHEDULED,
+            listOf("Ljava/lang/Object;", "Landroid/view/View;"),
+            "V",
+        ),
+    ),
     GboardPointerOwnerFeature.TOP_ROW_SWIPE to listOf(
         pointerRuntimeAbi(
             RuntimeCallId.TOP_ROW_SWIPE_RUNTIME_MAYBE_ARM_AND_RESOLVE_TOP_ROW_OWNER,
@@ -510,8 +519,9 @@ private fun GboardPointerOwnerTransformationContext.hasAnyTransformationState():
 private fun GboardPointerOwnerTransformationContext.verifyCompleteTransformation(
     selected: Set<GboardPointerOwnerFeature>,
 ) {
-    val hasLongPress = GboardPointerOwnerFeature.LONG_PRESS_QUICK_ACTIONS in selected
-    val expectedRegisterCount = if (hasLongPress) {
+    val hasExpandedReturnHooks = GboardPointerOwnerFeature.LONG_PRESS_QUICK_ACTIONS in selected ||
+        GboardPointerOwnerFeature.LONG_PRESS_EMOJI_KEYS in selected
+    val expectedRegisterCount = if (hasExpandedReturnHooks) {
         GboardPointerOwnerRegisterContract.expandedRegisterCount
     } else {
         GboardPointerOwnerRegisterContract.stockRegisterCount
@@ -553,7 +563,7 @@ private fun GboardPointerOwnerTransformationContext.verifyCompleteTransformation
         }
     }
     verifyPointerOwnerCalls(selected)
-    if (hasLongPress) verifyLongPressEntryCopies()
+    if (hasExpandedReturnHooks) verifyLongPressEntryCopies()
     verifyCleanupCalls(selected)
     pointerOwnerMethod.requireExactPatchedPointerOwnerFingerprint()
 }
@@ -589,11 +599,13 @@ private fun GboardPointerOwnerTransformationContext.verifyPointerOwnerCalls(
     selected: Set<GboardPointerOwnerFeature>,
 ) {
     val ownerCalls = pointerOwnerMethod.transformationCallIndices()
+    val hasLongPress = GboardPointerOwnerFeature.LONG_PRESS_QUICK_ACTIONS in selected
+    val hasLongPressEmoji = GboardPointerOwnerFeature.LONG_PRESS_EMOJI_KEYS in selected
+    val expectedReturnHookCount = 1 + if (GboardPointerOwnerFeature.ENGLISH_QWERTY in selected) 1 else 0
     val expectedCallCounts = mapOf(
         ENGLISH_OWNER_CALL to if (GboardPointerOwnerFeature.ENGLISH_QWERTY in selected) 1 else 0,
-        LONG_PRESS_OWNER_CALL to if (GboardPointerOwnerFeature.LONG_PRESS_QUICK_ACTIONS in selected) {
-            1 + if (GboardPointerOwnerFeature.ENGLISH_QWERTY in selected) 1 else 0
-        } else 0,
+        LONG_PRESS_OWNER_CALL to if (hasLongPress) expectedReturnHookCount else 0,
+        LONG_PRESS_EMOJI_OWNER_CALL to if (hasLongPressEmoji) expectedReturnHookCount else 0,
         TOP_ROW_OWNER_CALL to if (GboardPointerOwnerFeature.TOP_ROW_SWIPE in selected) 1 else 0,
         ZHUYIN_OWNER_CALL to if (GboardPointerOwnerFeature.ZHUYIN_SLIDE in selected) 1 else 0,
     )
@@ -626,16 +638,33 @@ private fun GboardPointerOwnerTransformationContext.verifyPointerOwnerCalls(
     check(englishIndex == null || zhuyinIndex == null || englishIndex < zhuyinIndex)
     val topRowIndex = ownerCalls.singleIndexOrNull(TOP_ROW_OWNER_CALL)
     check(topRowIndex == null || topRowIndex == acIndex + 1)
-    ownerCalls.filter { (_, descriptor) -> descriptor == LONG_PRESS_OWNER_CALL }
-        .forEach { (index, _) ->
-            check(pointerOwnerMethod.implementation!!.instructions[index] is RegisterRangeInstruction)
-            val invoke = pointerOwnerMethod.implementation!!.instructions[index] as RegisterRangeInstruction
-            check(pointerOwnerMethod.implementation!!.instructions[index].opcode ==
-                Opcode.INVOKE_STATIC_RANGE)
-            check(invoke.startRegister == GboardPointerOwnerRegisterContract.expandedP0Register)
-            check(invoke.registerCount == 2)
-            check(pointerOwnerMethod.implementation!!.instructions[index + 1].opcode == Opcode.RETURN_VOID)
+    val expectedReturnHooks = listOfNotNull(
+        LONG_PRESS_OWNER_CALL.takeIf { hasLongPress },
+        LONG_PRESS_EMOJI_OWNER_CALL.takeIf { hasLongPressEmoji },
+    )
+    if (expectedReturnHooks.isNotEmpty()) {
+        val instructions = pointerOwnerMethod.implementation!!.instructions
+        val returns = pointerOwnerMethod.returnInstructionIndices()
+            .filter { instructions[it].opcode == Opcode.RETURN_VOID }
+        check(returns.size == expectedReturnHookCount) {
+            "Malformed Gboard pointer-owner RETURN_VOID count: ${returns.size}"
         }
+        returns.forEach { returnIndex ->
+            expectedReturnHooks.withIndex().forEach { (offset, descriptor) ->
+                val callIndex = returnIndex - expectedReturnHooks.size + offset
+                val instruction = instructions.getOrNull(callIndex) as? RegisterRangeInstruction
+                check(
+                    instruction != null &&
+                        instruction.opcode == Opcode.INVOKE_STATIC_RANGE &&
+                        instruction.startRegister == GboardPointerOwnerRegisterContract.expandedP0Register &&
+                        instruction.registerCount == 2 &&
+                        instruction.methodReference()?.matches(descriptor) == true
+                ) {
+                    "Malformed Gboard pointer-owner return hook ${descriptor.render()} at $callIndex"
+                }
+            }
+        }
+    }
     listOfNotNull(englishIndex, zhuyinIndex, topRowIndex).forEach { index ->
         val invoke = pointerOwnerMethod.implementation!!.instructions[index] as FiveRegisterInstruction
         val expected = when (index) {
@@ -928,6 +957,8 @@ private val ENGLISH_OWNER_CALL by lazy { MethodCall(
 )}
 private val LONG_PRESS_OWNER_CALL =
     RuntimeCallId.LONG_PRESS_QUICK_ACTIONS_RUNTIME_MAYBE_ENSURE_LONG_PRESS_SCHEDULED.methodCall()
+private val LONG_PRESS_EMOJI_OWNER_CALL =
+    RuntimeCallId.LONG_PRESS_EMOJI_KEYS_RUNTIME_MAYBE_ENSURE_LONG_PRESS_SCHEDULED.methodCall()
 private val TOP_ROW_OWNER_CALL =
     RuntimeCallId.TOP_ROW_SWIPE_RUNTIME_MAYBE_ARM_AND_RESOLVE_TOP_ROW_OWNER.methodCall()
 private val ZHUYIN_OWNER_CALL =
@@ -948,6 +979,7 @@ private val ZHUYIN_CLEAR_CALL = RuntimeCallId.ZHUYIN_SLIDE_RUNTIME_CLEAR_POINTER
 private val ALL_TRANSFORMATION_CALLS by lazy { listOf(
     ENGLISH_OWNER_CALL,
     LONG_PRESS_OWNER_CALL,
+    LONG_PRESS_EMOJI_OWNER_CALL,
     TOP_ROW_OWNER_CALL,
     ZHUYIN_OWNER_CALL,
     ENGLISH_CLEAR_CALL,

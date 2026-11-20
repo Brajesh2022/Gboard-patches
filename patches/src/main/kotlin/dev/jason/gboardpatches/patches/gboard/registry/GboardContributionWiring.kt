@@ -22,6 +22,8 @@ import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gbo
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsGesturePatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsPointerOwnerPatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsSoftKeyPatch
+import dev.jason.gboardpatches.patches.gboard.features.longpressemoji.gboardLongPressEmojiPointerOwnerPatch
+import dev.jason.gboardpatches.patches.gboard.features.longpressemoji.gboardLongPressEmojiSoftKeyPatch
 import dev.jason.gboardpatches.patches.gboard.features.ocr.gboardOcrFlagValuePatch
 import dev.jason.gboardpatches.patches.gboard.features.ocr.gboardOcrRuntimePatch
 import dev.jason.gboardpatches.patches.gboard.features.rambler.gboardRambler1803OfficialSelectorPatch
@@ -129,6 +131,17 @@ internal object GboardContributionWiring {
             },
             unit("long_press_editing_shortcuts.gesture") {
                 arrayOf(gboardLongPressQuickActionsGesturePatch)
+            },
+        ),
+        "long_press_emoji_keys" to listOf(
+            unit(
+                "long_press_emoji_keys.soft_key",
+                "long_press_emoji_keys.soft_key_after",
+            ) {
+                arrayOf(gboardLongPressEmojiSoftKeyPatch)
+            },
+            unit("long_press_emoji_keys.pointer") {
+                arrayOf(gboardLongPressEmojiPointerOwnerPatch)
             },
         ),
         "rounded_keyboard_panel" to listOf(

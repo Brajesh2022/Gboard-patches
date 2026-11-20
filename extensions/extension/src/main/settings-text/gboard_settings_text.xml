@@ -4080,4 +4080,132 @@
         <translation locale="en">Pinned</translation>
         <translation locale="zh-Hant">已釘選</translation>
     </string>
+    <string name="gboard_long_press_emoji_title">
+        <translation locale="en">Long-Press Emoji Keys</translation>
+        <translation locale="zh-Hant">長按字母鍵輸入表情符號</translation>
+    </string>
+    <string name="gboard_long_press_emoji_summary">
+        <translation locale="en">Map custom Material-themed emojis to keys A–M and trigger them first on long press.</translation>
+        <translation locale="zh-Hant">為 A–M 字母鍵自訂 Material 主題配色表情符號，長按即可優先輸入。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_error">
+        <translation locale="en">Unable to load Long-Press Emoji Keys settings.</translation>
+        <translation locale="zh-Hant">無法載入長按表情符號設定。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_master_summary">
+        <translation locale="en">Show theme-colored emojis in the top-right corner of keys A–M and insert them first on long press.</translation>
+        <translation locale="zh-Hant">在 A–M 鍵右上角顯示符合主題配色的表情符號，長按時優先帶出。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_page_summary">
+        <translation locale="en">Assign emojis to QWERTY rows A–L and Z–M. Long press inserts your emoji first while keeping accented letters and shortcuts when you slide.</translation>
+        <translation locale="zh-Hant">自訂 QWERTY 鍵盤 A–L 與 Z–M 的表情符號。長按優先輸入表情符號，滑動仍可選取原本的重音字母與快捷操作。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_section_appearance">
+        <translation locale="en">Appearance</translation>
+        <translation locale="zh-Hant">外觀</translation>
+    </string>
+    <string name="gboard_long_press_emoji_color_title">
+        <translation locale="en">Key emoji color</translation>
+        <translation locale="zh-Hant">按鍵表情符號配色</translation>
+    </string>
+    <string name="gboard_long_press_emoji_color_summary">
+        <translation locale="en">Choose how emojis in the top-right corner of keys are colored.</translation>
+        <translation locale="zh-Hant">選擇按鍵右上角表情符號的著色方式。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_color_accent">
+        <translation locale="en">Material theme (Accent)</translation>
+        <translation locale="zh-Hant">Material 主題強調色</translation>
+    </string>
+    <string name="gboard_long_press_emoji_color_key">
+        <translation locale="en">Material theme (Key match)</translation>
+        <translation locale="zh-Hant">符合按鍵文字色</translation>
+    </string>
+    <string name="gboard_long_press_emoji_color_original">
+        <translation locale="en">Original emoji colors</translation>
+        <translation locale="zh-Hant">原始表情符號色彩</translation>
+    </string>
+    <string name="gboard_long_press_emoji_size_title">
+        <translation locale="en">Key emoji size</translation>
+        <translation locale="zh-Hant">按鍵表情符號大小</translation>
+    </string>
+    <string name="gboard_long_press_emoji_size_summary">
+        <translation locale="en">Adjust the size of top-right emoji hints on keys A–M.</translation>
+        <translation locale="zh-Hant">調整 A–M 按鍵右上角表情符號提示的大小。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_size_small">
+        <translation locale="en">Small</translation>
+        <translation locale="zh-Hant">小</translation>
+    </string>
+    <string name="gboard_long_press_emoji_size_medium">
+        <translation locale="en">Medium</translation>
+        <translation locale="zh-Hant">中</translation>
+    </string>
+    <string name="gboard_long_press_emoji_size_large">
+        <translation locale="en">Large</translation>
+        <translation locale="zh-Hant">大</translation>
+    </string>
+    <string name="gboard_long_press_emoji_section_keys">
+        <translation locale="en">Key mappings (A–M)</translation>
+        <translation locale="zh-Hant">按鍵對應（A–M）</translation>
+    </string>
+    <string name="gboard_long_press_emoji_mapper_hint">
+        <translation locale="en">Tap any key below to customize or clear its long-press emoji.</translation>
+        <translation locale="zh-Hant">點擊下方任一按鍵即可自訂或清除其長按表情符號。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_dialog_title">
+        <translation locale="en">Emoji for key %1$s</translation>
+        <translation locale="zh-Hant">按鍵 %1$s 的表情符號</translation>
+    </string>
+    <string name="gboard_long_press_emoji_dialog_hint">
+        <translation locale="en">Enter any emoji from your keyboard or pick one below.</translation>
+        <translation locale="zh-Hant">從鍵盤輸入任意表情符號，或從下方快速選取。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_base_label">
+        <translation locale="en">Primary emoji (shown on key)</translation>
+        <translation locale="zh-Hant">主要表情符號（顯示於按鍵上）</translation>
+    </string>
+    <string name="gboard_long_press_emoji_variants_label">
+        <translation locale="en">Swipe variants (long-press popup)</translation>
+        <translation locale="zh-Hant">長按滑動變體表情符號</translation>
+    </string>
+    <string name="gboard_long_press_emoji_variants_hint">
+        <translation locale="en">Enter extra emojis with or without spaces. Tap a field then tap Quick pick below.</translation>
+        <translation locale="zh-Hant">輸入額外表情符號（可加空格或不加）。點擊輸入框後可從下方快速選取。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_quick_pick">
+        <translation locale="en">Quick pick</translation>
+        <translation locale="zh-Hant">快速選取</translation>
+    </string>
+    <string name="gboard_long_press_emoji_clear_key">
+        <translation locale="en">Clear</translation>
+        <translation locale="zh-Hant">清除</translation>
+    </string>
+    <string name="gboard_long_press_emoji_section_actions">
+        <translation locale="en">Actions</translation>
+        <translation locale="zh-Hant">操作</translation>
+    </string>
+    <string name="gboard_long_press_emoji_reset_title">
+        <translation locale="en">Reset to default emojis</translation>
+        <translation locale="zh-Hant">重設為預設表情符號</translation>
+    </string>
+    <string name="gboard_long_press_emoji_reset_summary">
+        <translation locale="en">Restore all 16 keys (A–M) back to the default emoji set.</translation>
+        <translation locale="zh-Hant">將全部 16 個按鍵（A–M）恢復為預設表情符號。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_reset_confirm">
+        <translation locale="en">Restore all 16 key mappings back to their default emojis?</translation>
+        <translation locale="zh-Hant">確定要將全部 16 個按鍵恢復為預設表情符號嗎？</translation>
+    </string>
+    <string name="gboard_long_press_emoji_clear_all_title">
+        <translation locale="en">Clear all emoji mappings</translation>
+        <translation locale="zh-Hant">清除全部表情符號對應</translation>
+    </string>
+    <string name="gboard_long_press_emoji_clear_all_summary">
+        <translation locale="en">Remove emojis from every key so you can map only the keys you want.</translation>
+        <translation locale="zh-Hant">移除所有按鍵的表情符號，僅設定您想使用的按鍵。</translation>
+    </string>
+    <string name="gboard_long_press_emoji_clear_all_confirm">
+        <translation locale="en">Clear the mapped emoji from all 16 keys?</translation>
+        <translation locale="zh-Hant">確定要清除全部 16 個按鍵的表情符號嗎？</translation>
+    </string>
 </settings-text>
