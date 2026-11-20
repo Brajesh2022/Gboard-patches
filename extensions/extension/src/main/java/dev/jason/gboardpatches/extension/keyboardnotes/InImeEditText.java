@@ -851,22 +851,26 @@ public final class InImeEditText extends EditText {
             int offset = getOffsetForPosition(x, y);
             return Math.max(0, Math.min(offset, len));
         } catch (RuntimeException ignored) {
-            float localY = Math.max(0f, y - getTotalPaddingTop() + getScrollY());
-            int line = Math.max(0, Math.min(
-                    layout.getLineForVertical((int) localY), layout.getLineCount() - 1));
-            float localX = Math.max(0f, x - getTotalPaddingLeft() + getScrollX());
-            int start = layout.getLineStart(line);
-            int end = Math.min(len, layout.getLineEnd(line));
-            int best = start;
-            float bestDist = Float.MAX_VALUE;
-            for (int i = start; i <= end; i++) {
-                float dist = Math.abs(layout.getPrimaryHorizontal(i) - localX);
-                if (dist < bestDist) {
-                    bestDist = dist;
-                    best = i;
+            try {
+                float localY = Math.max(0f, y - getTotalPaddingTop() + getScrollY());
+                int line = Math.max(0, Math.min(
+                        layout.getLineForVertical((int) localY), layout.getLineCount() - 1));
+                float localX = Math.max(0f, x - getTotalPaddingLeft() + getScrollX());
+                int start = layout.getLineStart(line);
+                int end = Math.min(len, layout.getLineEnd(line));
+                int best = start;
+                float bestDist = Float.MAX_VALUE;
+                for (int i = start; i <= end; i++) {
+                    float dist = Math.abs(layout.getPrimaryHorizontal(i) - localX);
+                    if (dist < bestDist) {
+                        bestDist = dist;
+                        best = i;
+                    }
                 }
+                return Math.max(0, Math.min(best, len));
+            } catch (RuntimeException fallbackIgnored) {
+                return 0;
             }
-            return Math.max(0, Math.min(best, len));
         }
     }
 

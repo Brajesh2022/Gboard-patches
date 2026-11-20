@@ -331,15 +331,21 @@ public final class KeyboardNotesTest {
         assertEquals(android.view.View.GONE, magnifier.getVisibility());
 
         // Double-tap on a word selects that word instead of being hijacked by the insertion handle.
-        InImeEditText tapField = new InImeEditText(RuntimeEnvironment.getApplication(), 0xFF1A73E8);
+        org.robolectric.android.controller.ActivityController<android.app.Activity> host =
+                org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup();
+        InImeEditText tapField = new InImeEditText(host.get(), 0xFF1A73E8);
         tapField.setText("Quick brown fox");
+        host.get().setContentView(tapField);
+        host.visible();
         tapField.setActiveField(true);
-        tapField.measure(
-                android.view.View.MeasureSpec.makeMeasureSpec(
-                        400, android.view.View.MeasureSpec.EXACTLY),
-                android.view.View.MeasureSpec.makeMeasureSpec(
-                        200, android.view.View.MeasureSpec.AT_MOST));
-        tapField.layout(0, 0, tapField.getMeasuredWidth(), tapField.getMeasuredHeight());
+        if (tapField.getLayout() == null) {
+            tapField.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(
+                            400, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(
+                            200, android.view.View.MeasureSpec.AT_MOST));
+            tapField.layout(0, 0, tapField.getMeasuredWidth(), tapField.getMeasuredHeight());
+        }
         assertNotNull(tapField.getLayout());
         float tapX = tapField.getTotalPaddingLeft() + tapField.getLayout().getPrimaryHorizontal(8);
         float tapY = tapField.getTotalPaddingTop()
@@ -373,6 +379,7 @@ public final class KeyboardNotesTest {
             u1.recycle();
             d2.recycle();
             u2.recycle();
+            host.close();
         }
     }
 
