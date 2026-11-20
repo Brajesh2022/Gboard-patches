@@ -349,7 +349,15 @@ public final class InImeEditText extends EditText {
                 movedDuringTouch = false;
                 mainHandler.removeCallbacks(longPressRunnable);
 
+                boolean isDoubleTapCandidate = length() > 0
+                        && (event.getEventTime() - lastTapUpTimeMs) <= doubleTapTimeoutMs
+                        && Math.hypot(downX - lastTapUpX, downY - lastTapUpY) <= doubleTapSlop;
+
                 int hitHandle = hitTestSelectionHandle(downX, downY);
+                if (hitHandle == DRAG_CURSOR_HANDLE && isDoubleTapCandidate) {
+                    // Never let the just-shown insertion handle hijack the second tap of a double-tap.
+                    hitHandle = DRAG_NONE;
+                }
                 if (hitHandle != DRAG_NONE) {
                     dragMode = hitHandle;
                     if (hitHandle == DRAG_CURSOR_HANDLE) {
@@ -673,9 +681,13 @@ public final class InImeEditText extends EditText {
             float spacingBottom = (line < layout.getLineCount() - 1) ? layout.getSpacingAdd() : 0f;
             float lineBottom = getTotalPaddingTop() + layout.getLineBottom(line) - spacingBottom
                     - getScrollY();
-            float cy = lineBottom + handleRadiusPx * 1.35f + handleHitBiasYPx;
-            if (Math.hypot(touchX - anchorX, touchY - cy) <= handleHitRadiusPx) {
-                return DRAG_CURSOR_HANDLE;
+            // Only grab the insertion handle when touching on/below the teardrop itself,
+            // leaving taps directly on the text line free for caret placement & double-tap select.
+            if (touchY >= lineBottom - caretWidthPx) {
+                float cy = lineBottom + handleRadiusPx * 1.35f + handleHitBiasYPx;
+                if (Math.hypot(touchX - anchorX, touchY - cy) <= handleHitRadiusPx) {
+                    return DRAG_CURSOR_HANDLE;
+                }
             }
         }
         return DRAG_NONE;

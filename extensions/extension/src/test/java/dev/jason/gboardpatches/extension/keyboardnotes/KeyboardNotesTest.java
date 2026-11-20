@@ -329,6 +329,46 @@ public final class KeyboardNotesTest {
         assertEquals(android.view.View.GONE, magnifier.getVisibility());
         magnifier.hide();
         assertEquals(android.view.View.GONE, magnifier.getVisibility());
+
+        // Double-tap on a word selects that word instead of being hijacked by the insertion handle.
+        InImeEditText tapField = new InImeEditText(RuntimeEnvironment.getApplication(), 0xFF1A73E8);
+        tapField.setText("Quick brown fox");
+        tapField.setActiveField(true);
+        tapField.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(
+                        400, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(
+                        200, android.view.View.MeasureSpec.AT_MOST));
+        tapField.layout(0, 0, tapField.getMeasuredWidth(), tapField.getMeasuredHeight());
+        assertNotNull(tapField.getLayout());
+        float tapX = tapField.getTotalPaddingLeft() + tapField.getLayout().getPrimaryHorizontal(8);
+        float tapY = tapField.getTotalPaddingTop()
+                + (tapField.getLayout().getLineTop(0) + tapField.getLayout().getLineBottom(0)) * 0.5f;
+
+        android.view.MotionEvent d1 = android.view.MotionEvent.obtain(
+                100L, 100L, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
+        android.view.MotionEvent u1 = android.view.MotionEvent.obtain(
+                100L, 130L, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
+        android.view.MotionEvent d2 = android.view.MotionEvent.obtain(
+                200L, 200L, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
+        android.view.MotionEvent u2 = android.view.MotionEvent.obtain(
+                200L, 230L, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
+        try {
+            tapField.onTouchEvent(d1);
+            tapField.onTouchEvent(u1);
+            assertTrue(tapField.isInsertionHandleVisible());
+            tapField.onTouchEvent(d2);
+            tapField.onTouchEvent(u2);
+            assertTrue(tapField.hasTextSelection());
+            assertFalse(tapField.isInsertionHandleVisible());
+            assertEquals("brown", tapField.getText().subSequence(
+                    tapField.getSelectionStart(), tapField.getSelectionEnd()).toString());
+        } finally {
+            d1.recycle();
+            u1.recycle();
+            d2.recycle();
+            u2.recycle();
+        }
     }
 
     @Test
