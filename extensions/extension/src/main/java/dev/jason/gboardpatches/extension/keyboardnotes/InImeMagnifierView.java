@@ -19,7 +19,7 @@ public final class InImeMagnifierView extends View {
     private static final float ZOOM_SCALE = 1.35f;
     private static final int WIDTH_DP = 112;
     private static final int HEIGHT_DP = 46;
-    private static final int VERTICAL_GAP_DP = 28;
+    private static final int VERTICAL_GAP_DP = 12;
 
     private final int surfaceColor;
     private final int loupeWidthPx;
