@@ -156,7 +156,7 @@ public final class GboardBboardDefaultSettingsSeeder {
 
         GboardPatchesBackupManager.RestoreResult result =
                 GboardPatchesBackupManager.restoreBackup(context, json);
-        if (result.isSuccess() || result.getRestoredModules() > 0) {
+        if (result.isSuccess() || result.getRestoredStoreCount() > 0) {
             statePrefs.edit().putBoolean(PREF_KEY_DEFAULTS_SEEDED, true).commit();
             sSeedCheckCompleted = true;
             return true;
