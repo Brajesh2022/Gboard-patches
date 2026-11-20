@@ -122,35 +122,86 @@ final class CustomAiDiffHighlighter {
             if ((long) aLen * (long) bLen > MAX_LCS_CELLS) {
                 return Collections.emptyList();
             }
-            int cols = bLen + 1;
-            int[] dp = new int[(aLen + 1) * cols];
+            // Contiguity-aware LCS DP:
+            // Primary objective: maximize LCS length (weight = 1 << 12).
+            // Tie-breaker: minimize matched-run starts so unchanged anchors stay contiguous and
+            // consecutive edits stay grouped together instead of splitting around stray stopwords.
+            final int cols = bLen + 1;
+            final int totalCells = (aLen + 1) * cols;
+            final int[] bestFromGap = new int[totalCells];
+            final int[] bestFromMatch = new int[totalCells];
+            final boolean hasSuffixAnchor = suffix > 0;
+
             for (int i = aLen - 1; i >= 0; i--) {
                 String origText = origTokens.get(prefix + i).text;
                 int rowOffset = i * cols;
                 int nextRowOffset = (i + 1) * cols;
                 for (int j = bLen - 1; j >= 0; j--) {
+                    int skipOrigGap = bestFromGap[nextRowOffset + j];
+                    int skipSuggGap = bestFromGap[rowOffset + j + 1];
+                    int bestSkip = Math.max(skipOrigGap, skipSuggGap);
+
+                    int gapScore = bestSkip;
+                    int matchScore = bestSkip;
                     if (origText.equals(suggTokens.get(prefix + j).text)) {
-                        dp[rowOffset + j] = dp[nextRowOffset + j + 1] + 1;
-                    } else {
-                        int down = dp[nextRowOffset + j];
-                        int right = dp[rowOffset + j + 1];
-                        dp[rowOffset + j] = down >= right ? down : right;
+                        boolean connectsToSuffix = hasSuffixAnchor
+                                && (i == aLen - 1) && (j == bLen - 1);
+                        int tailScore = bestFromMatch[nextRowOffset + j + 1];
+                        int continueMatch = (1 << 12) + tailScore;
+                        int startNewRun = (1 << 12) - (connectsToSuffix ? 0 : 1) + tailScore;
+                        if (startNewRun > gapScore) {
+                            gapScore = startNewRun;
+                        }
+                        if (continueMatch > matchScore) {
+                            matchScore = continueMatch;
+                        }
                     }
+                    bestFromGap[rowOffset + j] = gapScore;
+                    bestFromMatch[rowOffset + j] = matchScore;
                 }
             }
 
+            // Backtrack using the contiguity-optimal state (prefix > 0 starts in matched state).
             int i = 0;
             int j = 0;
+            boolean prevMatched = prefix > 0;
             while (i < aLen && j < bLen) {
-                if (origTokens.get(prefix + i).text.equals(suggTokens.get(prefix + j).text)) {
-                    matched[prefix + j] = true;
-                    i++;
-                    j++;
-                } else if (dp[(i + 1) * cols + j] >= dp[i * cols + j + 1]) {
+                int idx = i * cols + j;
+                int targetScore = prevMatched ? bestFromMatch[idx] : bestFromGap[idx];
+                String origText = origTokens.get(prefix + i).text;
+                String suggText = suggTokens.get(prefix + j).text;
+
+                if (origText.equals(suggText)) {
+                    boolean connectsToSuffix = hasSuffixAnchor
+                            && (i == aLen - 1) && (j == bLen - 1);
+                    int tailScore = bestFromMatch[(i + 1) * cols + j + 1];
+                    int matchChoice = prevMatched
+                            ? ((1 << 12) + tailScore)
+                            : ((1 << 12) - (connectsToSuffix ? 0 : 1) + tailScore);
+                    if (matchChoice == targetScore) {
+                        matched[prefix + j] = true;
+                        i++;
+                        j++;
+                        prevMatched = true;
+                        continue;
+                    }
+                }
+                int skipOrig = bestFromGap[(i + 1) * cols + j];
+                int skipSugg = bestFromGap[i * cols + j + 1];
+                if (skipOrig >= skipSugg) {
                     i++;
                 } else {
                     j++;
                 }
+                prevMatched = false;
+            }
+        }
+
+        // Semantic cleanup: absorb isolated single punctuation sandwiched directly between two
+        // changed words (e.g. a rewritten clause with a reused comma) so the edit stays grouped.
+        for (int k = 1; k < m - 1; k++) {
+            if (matched[k] && !suggTokens.get(k).isWord && !matched[k - 1] && !matched[k + 1]) {
+                matched[k] = false;
             }
         }
 

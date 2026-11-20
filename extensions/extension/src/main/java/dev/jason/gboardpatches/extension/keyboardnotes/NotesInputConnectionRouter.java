@@ -16,7 +16,7 @@ import java.util.WeakHashMap;
  * switches back to the host app (e.g. WhatsApp) on close — with zero Activity launches.
  */
 public final class NotesInputConnectionRouter extends InputConnectionWrapper {
-    interface SelectionSyncCallback {
+    public interface SelectionSyncCallback {
         void onSelectionChanged(int oldSelStart, int oldSelEnd, int newSelStart, int newSelEnd,
                 int candidatesStart, int candidatesEnd);
     }
@@ -30,6 +30,7 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     private static EditorInfo activeEditorInfo;
     private static Runnable onNextFieldAction;
     private static SelectionSyncCallback selectionSyncCallback;
+    private static Runnable hostTypingListener;
     private static int lastSyncedSelStart = -1;
     private static int lastSyncedSelEnd = -1;
 
@@ -77,19 +78,19 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         return maybeWrapped;
     }
 
-    static boolean isOverrideActive() {
+    public static boolean isOverrideActive() {
         synchronized (LOCK) {
             return activeField != null && activeFieldIc != null;
         }
     }
 
-    static EditorInfo activeEditorInfo() {
+    public static EditorInfo activeEditorInfo() {
         synchronized (LOCK) {
             return activeEditorInfo;
         }
     }
 
-    static EditorInfo attachEditorField(InImeEditText field, Runnable onNextField,
+    public static EditorInfo attachEditorField(InImeEditText field, Runnable onNextField,
             SelectionSyncCallback syncCallback) {
         if (field == null) {
             clearEditorField();
@@ -128,7 +129,13 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         return info;
     }
 
-    static void clearEditorField() {
+    public static void setOnHostTypingListener(Runnable listener) {
+        synchronized (LOCK) {
+            hostTypingListener = listener;
+        }
+    }
+
+    public static void clearEditorField() {
         InputConnection previousFieldIc;
         synchronized (LOCK) {
             previousFieldIc = activeFieldIc;
@@ -154,7 +161,7 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         }
     }
 
-    static void notifyFieldCursorMoved(InImeEditText field, int selStart, int selEnd) {
+    public static void notifyFieldCursorMoved(InImeEditText field, int selStart, int selEnd) {
         SelectionSyncCallback callback;
         int prevStart;
         int prevEnd;
@@ -187,6 +194,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     @Override
     public boolean commitText(CharSequence text, int newCursorPosition) {
         boolean result = super.commitText(text, newCursorPosition);
+        if (text != null && text.length() > 0) {
+            notifyHostTypingIfNeeded();
+        }
         syncActiveFieldIfNeeded();
         return result;
     }
@@ -194,6 +204,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     @Override
     public boolean setComposingText(CharSequence text, int newCursorPosition) {
         boolean result = super.setComposingText(text, newCursorPosition);
+        if (text != null && text.length() > 0) {
+            notifyHostTypingIfNeeded();
+        }
         syncActiveFieldIfNeeded();
         return result;
     }
@@ -208,6 +221,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     @Override
     public boolean deleteSurroundingText(int beforeLength, int afterLength) {
         boolean result = super.deleteSurroundingText(beforeLength, afterLength);
+        if (beforeLength > 0 || afterLength > 0) {
+            notifyHostTypingIfNeeded();
+        }
         syncActiveFieldIfNeeded();
         return result;
     }
@@ -215,6 +231,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
     @Override
     public boolean deleteSurroundingTextInCodePoints(int beforeLength, int afterLength) {
         boolean result = super.deleteSurroundingTextInCodePoints(beforeLength, afterLength);
+        if (beforeLength > 0 || afterLength > 0) {
+            notifyHostTypingIfNeeded();
+        }
         syncActiveFieldIfNeeded();
         return result;
     }
@@ -254,6 +273,9 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
             nextField = onNextFieldAction;
         }
         if (field == null) {
+            if (isTypingKeyDown(event)) {
+                notifyHostTypingIfNeeded();
+            }
             return super.sendKeyEvent(event);
         }
         if (event == null) {
@@ -361,5 +383,37 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         if (field != null) {
             notifyFieldCursorMoved(field, field.getSelectionStart(), field.getSelectionEnd());
         }
+    }
+
+    private static void notifyHostTypingIfNeeded() {
+        Runnable listener;
+        synchronized (LOCK) {
+            if (activeField != null || hostTypingListener == null) {
+                return;
+            }
+            listener = hostTypingListener;
+            hostTypingListener = null;
+        }
+        try {
+            listener.run();
+        } catch (Throwable ignored) {
+            // Never propagate listener failures into Gboard's InputConnection.
+        }
+    }
+
+    private static boolean isTypingKeyDown(KeyEvent event) {
+        if (event == null || event.getAction() != KeyEvent.ACTION_DOWN) {
+            return false;
+        }
+        int code = event.getKeyCode();
+        if (code == KeyEvent.KEYCODE_DEL
+                || code == KeyEvent.KEYCODE_FORWARD_DEL
+                || code == KeyEvent.KEYCODE_ENTER
+                || code == KeyEvent.KEYCODE_NUMPAD_ENTER
+                || code == KeyEvent.KEYCODE_SPACE) {
+            return true;
+        }
+        int unicode = event.getUnicodeChar();
+        return unicode != 0 && !Character.isISOControl(unicode);
     }
 }

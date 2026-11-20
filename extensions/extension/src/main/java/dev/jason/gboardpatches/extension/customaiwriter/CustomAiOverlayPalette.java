@@ -74,8 +74,8 @@ final class CustomAiOverlayPalette {
                             withAlpha(onSurface, 0x22),
                             withAlpha(accent, 0x33),
                             accent,
-                            withAlpha(diffAccent, 0x38),
-                            accentOn);
+                            withAlpha(diffAccent, 0x20),
+                            onSurface);
                 } else {
                     int surface = context.getColor(android.R.color.system_neutral1_50);
                     int chip = context.getColor(android.R.color.system_neutral2_100);
@@ -96,8 +96,8 @@ final class CustomAiOverlayPalette {
                             withAlpha(onSurface, 0x1A),
                             withAlpha(accent, 0x24),
                             accent,
-                            withAlpha(diffAccent, 0x29),
-                            accentOn);
+                            withAlpha(diffAccent, 0x18),
+                            onSurface);
                 }
             } catch (Throwable ignored) {
                 // Fall back to Google Material 3 baseline tokens below.
@@ -116,8 +116,8 @@ final class CustomAiOverlayPalette {
                     0x24FFFFFF,
                     0x33A8C7FA,
                     0xFFA8C7FA,
-                    0x38A8C7FA,
-                    0xFFD3E3FD);
+                    0x20A8C7FA,
+                    0xFFE8EAED);
         }
         return new CustomAiOverlayPalette(
                 false,
@@ -130,8 +130,8 @@ final class CustomAiOverlayPalette {
                 0x1A000000,
                 0x240B57D0,
                 0xFF0B57D0,
-                0x290B57D0,
-                0xFF041E49);
+                0x180B57D0,
+                0xFF1F1F1F);
     }
 
     private static int withAlpha(int color, int alpha) {

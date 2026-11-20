@@ -20,6 +20,7 @@ internal val CUSTOM_AI_WRITER_ICON_FILES: List<String> = buildList {
     add("ic_gboard_ai_spellcheck.xml")
     add("ic_gboard_ai_tone.xml")
     add("ic_gboard_ai_translate.xml")
+    add("ic_gboard_ai_vocabulary.xml")
 }
 
 internal val gboardCustomAiWriterResourcePatch = resourcePatch(

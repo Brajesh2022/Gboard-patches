@@ -30,6 +30,10 @@ public final class GboardCustomAiWriterSettings {
     public static final String KEY_MODEL_PREFIX = "pref_custom_ai_writer_model_";
     public static final String KEY_SHOW_COLLECTIVE_BUTTON =
             "pref_custom_ai_writer_show_collective_button";
+    public static final String KEY_SHOW_VOCABULARY_BUTTON =
+            "pref_custom_ai_writer_show_vocabulary_button";
+    public static final String KEY_VOCABULARY_PROMPT =
+            "pref_custom_ai_writer_vocabulary_prompt";
     public static final String KEY_NO_CHANGE_FEEDBACK =
             "pref_custom_ai_writer_no_change_feedback";
     public static final String KEY_SHOW_UNDO_CHIP = "pref_custom_ai_writer_show_undo_chip";
@@ -52,6 +56,23 @@ public final class GboardCustomAiWriterSettings {
 
     public static final int MAX_PROMPTS = 24;
 
+    public static final String DEFAULT_VOCABULARY_PROMPT =
+            "You are an intelligent multilingual vocabulary assistant inside a mobile keyboard. "
+            + "Understand the user's intent regardless of language (English, Hindi, Hinglish, "
+            + "Chinese, or any mixed language):\n"
+            + "- If the user enters a word or phrase in another language (such as Hindi, Hinglish, "
+            + "or Chinese), suggest the best natural English words or short phrases matching that "
+            + "exact meaning and nuance.\n"
+            + "- If the user describes a concept, feeling, or situation in any language, suggest "
+            + "the exact word(s) they are looking for.\n"
+            + "- If the user enters an English word, suggest better, clearer, or more expressive "
+            + "synonyms and nuanced alternatives (do not just repeat the exact input word).\n"
+            + "- If the user explicitly asks for words in a specific target language, respond in "
+            + "that language.\n"
+            + "Suggest 1 to 6 applicable words ranked best-first (just 1 if only one exact word "
+            + "fits). Include a concise 1-line description only when nuance helps distinguish the "
+            + "word; otherwise leave description empty.";
+
     public static final class Snapshot {
         public final boolean enabled;
         public final String providerId;
@@ -61,6 +82,8 @@ public final class GboardCustomAiWriterSettings {
         public final String apiKey;
         public final String model;
         public final boolean showCollectiveButton;
+        public final boolean showVocabularyButton;
+        public final String vocabularyPrompt;
         public final String noChangeFeedbackMode;
         public final boolean showUndoChip;
         public final boolean highlightDiffs;
@@ -74,6 +97,8 @@ public final class GboardCustomAiWriterSettings {
                 String apiKey,
                 String model,
                 boolean showCollectiveButton,
+                boolean showVocabularyButton,
+                String vocabularyPrompt,
                 String noChangeFeedbackMode,
                 boolean showUndoChip,
                 boolean highlightDiffs,
@@ -89,6 +114,8 @@ public final class GboardCustomAiWriterSettings {
             this.apiKey = apiKey == null ? "" : apiKey.trim();
             this.model = normalizeModel(model, this.providerSpec.defaultModel);
             this.showCollectiveButton = showCollectiveButton;
+            this.showVocabularyButton = showVocabularyButton;
+            this.vocabularyPrompt = normalizeVocabularyPrompt(vocabularyPrompt);
             this.noChangeFeedbackMode = normalizeFeedbackMode(noChangeFeedbackMode);
             this.showUndoChip = showUndoChip;
             this.highlightDiffs = highlightDiffs;
@@ -173,6 +200,13 @@ public final class GboardCustomAiWriterSettings {
         boolean collective = GboardPatchesSettings.readRuntimeSetting(
                 context, PREF_FILE, prefs -> prefs.getBoolean(KEY_SHOW_COLLECTIVE_BUTTON, true),
                 true);
+        boolean vocabulary = GboardPatchesSettings.readRuntimeSetting(
+                context, PREF_FILE, prefs -> prefs.getBoolean(KEY_SHOW_VOCABULARY_BUTTON, true),
+                true);
+        String vocabularyPrompt = GboardPatchesSettings.readRuntimeSetting(
+                context, PREF_FILE,
+                prefs -> prefs.getString(KEY_VOCABULARY_PROMPT, DEFAULT_VOCABULARY_PROMPT),
+                DEFAULT_VOCABULARY_PROMPT);
         String feedback = GboardPatchesSettings.readRuntimeSetting(
                 context, PREF_FILE,
                 prefs -> prefs.getString(KEY_NO_CHANGE_FEEDBACK, FEEDBACK_SUBTLE_PILL),
@@ -189,7 +223,8 @@ public final class GboardCustomAiWriterSettings {
         List<CustomAiPrompt> prompts = parsePromptsOrDefault(promptsJson);
         return new Snapshot(
                 enabled, spec.id, customBaseUrl, apiKey, model,
-                collective, feedback, undo, highlightDiffs, thinking, prompts);
+                collective, vocabulary, vocabularyPrompt, feedback, undo, highlightDiffs,
+                thinking, prompts);
     }
 
     public static String apiKeyPrefKey(String providerId) {
@@ -329,6 +364,11 @@ public final class GboardCustomAiWriterSettings {
         return THINKING_AUTO.equals(mode) ? THINKING_AUTO : THINKING_OFF;
     }
 
+    public static String normalizeVocabularyPrompt(String raw) {
+        String trimmed = raw == null ? "" : raw.trim();
+        return trimmed.isEmpty() ? DEFAULT_VOCABULARY_PROMPT : trimmed;
+    }
+
     private static String ensureUniqueId(String baseId, Set<String> seen) {
         if (!seen.contains(baseId)) {
             return baseId;
@@ -397,6 +437,26 @@ public final class GboardCustomAiWriterSettings {
         SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context, PREF_FILE);
         return prefs != null
                 && prefs.edit().putBoolean(KEY_SHOW_COLLECTIVE_BUTTON, show).commit();
+    }
+
+    @SuppressLint("ApplySharedPref")
+    public static boolean setShowVocabularyButton(Context context, boolean show) {
+        SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context, PREF_FILE);
+        return prefs != null
+                && prefs.edit().putBoolean(KEY_SHOW_VOCABULARY_BUTTON, show).commit();
+    }
+
+    @SuppressLint("ApplySharedPref")
+    public static boolean setVocabularyPrompt(Context context, String prompt) {
+        SharedPreferences prefs = GboardPatchesSettings.preferencesOrNull(context, PREF_FILE);
+        return prefs != null && prefs.edit()
+                .putString(KEY_VOCABULARY_PROMPT, normalizeVocabularyPrompt(prompt))
+                .commit();
+    }
+
+    @SuppressLint("ApplySharedPref")
+    public static boolean resetVocabularyPromptToDefault(Context context) {
+        return setVocabularyPrompt(context, DEFAULT_VOCABULARY_PROMPT);
     }
 
     @SuppressLint("ApplySharedPref")

@@ -210,6 +210,7 @@ final class GboardNotesPanelView {
         final FrameLayout headerSlot;
         final Map<String, CardBinding> cardBindings = new LinkedHashMap<String, CardBinding>();
         List<String> selectedIds;
+        boolean confirmingDelete;
 
         PanelController(
                 Context context,
@@ -237,11 +238,13 @@ final class GboardNotesPanelView {
         }
 
         void toggle(String noteId) {
+            confirmingDelete = false;
             selectedIds = toggleSelection(selectedIds, noteId);
             syncSelectionInPlace();
         }
 
         void clearSelection() {
+            confirmingDelete = false;
             if (selectedIds.isEmpty()) {
                 return;
             }
@@ -252,8 +255,22 @@ final class GboardNotesPanelView {
         void renderHeader(List<KeyboardNote> selectedNotes) {
             headerSlot.removeAllViews();
             headerSlot.addView(
-                    buildHeader(context, palette, settings, selectedNotes, listener,
-                            this::clearSelection),
+                    buildHeader(
+                            context,
+                            palette,
+                            settings,
+                            selectedNotes,
+                            confirmingDelete,
+                            listener,
+                            this::clearSelection,
+                            () -> {
+                                confirmingDelete = true;
+                                renderHeader(selectedNotes);
+                            },
+                            () -> {
+                                confirmingDelete = false;
+                                renderHeader(selectedNotes);
+                            }),
                     new FrameLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.MATCH_PARENT));
@@ -411,8 +428,11 @@ final class GboardNotesPanelView {
             NotesPalette palette,
             GboardKeyboardNotesSettings.Snapshot settings,
             List<KeyboardNote> selectedNotes,
+            boolean confirmingDelete,
             PanelListener listener,
-            Runnable clearSelection) {
+            Runnable clearSelection,
+            Runnable onRequestDeleteConfirm,
+            Runnable onCancelDeleteConfirm) {
         LinearLayout header = new LinearLayout(context);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -420,6 +440,59 @@ final class GboardNotesPanelView {
 
         if (!selectedNotes.isEmpty()) {
             final List<KeyboardNote> orderedSelection = new ArrayList<KeyboardNote>(selectedNotes);
+            if (confirmingDelete) {
+                header.addView(buildIconButton(
+                        context, palette, NotesIcons.CLOSE, palette.primaryText, 20,
+                        "Cancel delete", onCancelDeleteConfirm));
+
+                TextView confirmLabel = new TextView(context);
+                int count = orderedSelection.size();
+                confirmLabel.setText(count == 1
+                        ? "Delete this note?"
+                        : "Delete " + count + " notes?");
+                confirmLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                confirmLabel.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                confirmLabel.setTextColor(palette.primaryText);
+                confirmLabel.setSingleLine(true);
+                confirmLabel.setEllipsize(TextUtils.TruncateAt.END);
+                confirmLabel.setPadding(dp(context, 4), 0, dp(context, 8), 0);
+                header.addView(confirmLabel, new LinearLayout.LayoutParams(
+                        0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                TextView cancelBtn = new TextView(context);
+                cancelBtn.setText("Cancel");
+                cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                cancelBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                cancelBtn.setTextColor(palette.secondaryText);
+                cancelBtn.setGravity(Gravity.CENTER);
+                cancelBtn.setPadding(dp(context, 12), 0, dp(context, 12), 0);
+                cancelBtn.setBackground(rippleRounded(0x00000000, palette.ripple, dp(context, 15)));
+                cancelBtn.setClickable(true);
+                cancelBtn.setFocusable(true);
+                cancelBtn.setOnClickListener(v -> onCancelDeleteConfirm.run());
+                header.addView(cancelBtn, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 32)));
+
+                TextView deleteBtn = new TextView(context);
+                deleteBtn.setText("Delete");
+                deleteBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+                deleteBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+                deleteBtn.setTextColor(palette.dangerText);
+                deleteBtn.setGravity(Gravity.CENTER);
+                deleteBtn.setPadding(dp(context, 14), 0, dp(context, 14), 0);
+                deleteBtn.setBackground(rippleRounded(
+                        NotesPalette.withAlpha(palette.dangerText, 0x22),
+                        palette.ripple,
+                        dp(context, 16)));
+                deleteBtn.setClickable(true);
+                deleteBtn.setFocusable(true);
+                deleteBtn.setOnClickListener(v -> listener.onDeleteNotes(orderedSelection));
+                LinearLayout.LayoutParams delLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, dp(context, 32));
+                delLp.setMarginStart(dp(context, 4));
+                header.addView(deleteBtn, delLp);
+                return header;
+            }
             boolean allPinned = true;
             for (KeyboardNote note : orderedSelection) {
                 if (!note.pinned) {
@@ -467,7 +540,7 @@ final class GboardNotesPanelView {
                     }));
             header.addView(buildIconButton(
                     context, palette, NotesIcons.DELETE, palette.dangerText, 19, "Delete selected",
-                    () -> listener.onDeleteNotes(orderedSelection)));
+                    onRequestDeleteConfirm));
             return header;
         }
 

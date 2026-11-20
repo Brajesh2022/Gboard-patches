@@ -238,20 +238,14 @@ public final class GboardKeyboardNotesSettings {
 
     static List<KeyboardNote> applyUpsert(List<KeyboardNote> existing, KeyboardNote note) {
         List<KeyboardNote> list = new ArrayList<KeyboardNote>();
-        boolean replaced = false;
+        // Always place newly created or modified notes at the top of their section (pinned or unpinned).
+        list.add(note);
         if (existing != null) {
             for (KeyboardNote item : existing) {
-                if (item.id.equals(note.id)) {
-                    list.add(note);
-                    replaced = true;
-                } else {
+                if (!item.id.equals(note.id)) {
                     list.add(item);
                 }
             }
-        }
-        if (!replaced) {
-            // Prepend new notes at the top of their section (pinned or unpinned).
-            list.add(0, note);
         }
         return clampAndNormalize(list);
     }

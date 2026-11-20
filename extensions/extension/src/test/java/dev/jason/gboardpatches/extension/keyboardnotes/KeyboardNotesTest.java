@@ -77,6 +77,16 @@ public final class KeyboardNotesTest {
         // Pinned notes always precede unpinned notes; newer unpinned prepends above older.
         assertEquals(Arrays.asList("c", "b", "a"), ids(list));
 
+        // Modifying an older unpinned note moves it to the top of the unpinned section.
+        KeyboardNote editedA = new KeyboardNote("a", "Alpha", "Body A edited", false, 4L);
+        list = GboardKeyboardNotesSettings.applyUpsert(list, editedA);
+        assertEquals(Arrays.asList("c", "a", "b"), ids(list));
+
+        // Modifying 'b' moves it back above 'a' while keeping pinned 'c' first.
+        KeyboardNote editedB = new KeyboardNote("b", "Beta", "Body B edited", false, 5L);
+        list = GboardKeyboardNotesSettings.applyUpsert(list, editedB);
+        assertEquals(Arrays.asList("c", "b", "a"), ids(list));
+
         // Toggle pin on 'a' moves it to top of pinned group.
         list = GboardKeyboardNotesSettings.applyTogglePin(list, "a");
         assertEquals(Arrays.asList("a", "c", "b"), ids(list));
@@ -265,6 +275,147 @@ public final class KeyboardNotesTest {
             assertTrue(NotesInputConnectionRouter.isOverrideActive());
         } finally {
             NotesInputConnectionRouter.clearEditorField();
+        }
+    }
+
+    @Test
+    public void inImeEditTextSelectsWordsAndHandlesUnicodeBoundaries() {
+        int[] english = InImeEditText.findWordBounds("Hello world!", 7);
+        assertNotNull(english);
+        assertEquals("world", "Hello world!".substring(english[0], english[1]));
+
+        // Offset right at trailing space after word still selects the word.
+        int[] trailing = InImeEditText.findWordBounds("Hello world", 5);
+        assertNotNull(trailing);
+        assertEquals("Hello", "Hello world".substring(trailing[0], trailing[1]));
+
+        // Internal apostrophes stay intact.
+        int[] contraction = InImeEditText.findWordBounds("I don't mind", 4);
+        assertNotNull(contraction);
+        assertEquals("don't", "I don't mind".substring(contraction[0], contraction[1]));
+
+        // Devanagari combining marks stay attached to their word.
+        String hindi = "मैं स्कूल जाता हूँ";
+        int[] devanagari = InImeEditText.findWordBounds(hindi, 6);
+        assertNotNull(devanagari);
+        assertEquals("स्कूल", hindi.substring(devanagari[0], devanagari[1]));
+
+        // InImeEditText selection state toggles cleanly.
+        InImeEditText field = new InImeEditText(RuntimeEnvironment.getApplication(), 0xFF1A73E8);
+        field.setText("Quick brown fox");
+        field.setActiveField(true);
+        assertTrue(field.selectWordAtOffset(8));
+        assertTrue(field.hasTextSelection());
+        assertEquals("brown", field.getText().subSequence(
+                field.getSelectionStart(), field.getSelectionEnd()).toString());
+
+        field.collapseSelectionToEnd();
+        assertFalse(field.hasTextSelection());
+
+        // Single insertion cursor handle shows on demand, hides on typing or selecting text.
+        field.showInsertionHandle();
+        assertTrue(field.isInsertionHandleVisible());
+        field.getText().append("!");
+        assertFalse(field.isInsertionHandleVisible());
+
+        field.showInsertionHandle();
+        assertTrue(field.isInsertionHandleVisible());
+        field.setSelection(0, 5);
+        assertFalse(field.isInsertionHandleVisible());
+
+        // Magnifier view initializes hidden and hides safely when detached.
+        InImeMagnifierView magnifier = new InImeMagnifierView(
+                RuntimeEnvironment.getApplication(), 0xFF282A2E, 0x24FFFFFF);
+        assertEquals(android.view.View.GONE, magnifier.getVisibility());
+        magnifier.hide();
+        assertEquals(android.view.View.GONE, magnifier.getVisibility());
+
+        // Double-tap on a word selects that word instead of being hijacked by the insertion handle.
+        org.robolectric.android.controller.ActivityController<android.app.Activity> host =
+                org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup();
+        InImeEditText tapField = new InImeEditText(host.get(), 0xFF1A73E8);
+        tapField.setText("Quick brown fox");
+        host.get().setContentView(tapField);
+        host.visible();
+        tapField.setActiveField(true);
+        if (tapField.getLayout() == null) {
+            tapField.measure(
+                    android.view.View.MeasureSpec.makeMeasureSpec(
+                            400, android.view.View.MeasureSpec.EXACTLY),
+                    android.view.View.MeasureSpec.makeMeasureSpec(
+                            200, android.view.View.MeasureSpec.AT_MOST));
+            tapField.layout(0, 0, tapField.getMeasuredWidth(), tapField.getMeasuredHeight());
+        }
+        assertNotNull(tapField.getLayout());
+        float tapX = tapField.getTotalPaddingLeft() + tapField.getLayout().getPrimaryHorizontal(8);
+        float tapY = tapField.getTotalPaddingTop()
+                + (tapField.getLayout().getLineTop(0) + tapField.getLayout().getLineBottom(0)) * 0.5f;
+
+        android.view.MotionEvent d1 = android.view.MotionEvent.obtain(
+                1000L, 1000L, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
+        android.view.MotionEvent u1 = android.view.MotionEvent.obtain(
+                1000L, 1030L, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
+        android.view.MotionEvent d2 = android.view.MotionEvent.obtain(
+                1100L, 1100L, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
+        android.view.MotionEvent u2 = android.view.MotionEvent.obtain(
+                1100L, 1130L, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
+        try {
+            tapField.onTouchEvent(d1);
+            tapField.onTouchEvent(u1);
+            assertTrue(tapField.isInsertionHandleVisible());
+            assertFalse(tapField.hasTextSelection());
+            int tappedOffset = tapField.getSelectionStart();
+            int[] expectedWord = InImeEditText.findWordBounds("Quick brown fox", tappedOffset);
+            assertNotNull(expectedWord);
+
+            tapField.onTouchEvent(d2);
+            tapField.onTouchEvent(u2);
+            assertTrue(tapField.hasTextSelection());
+            assertFalse(tapField.isInsertionHandleVisible());
+            assertEquals(expectedWord[0], tapField.getSelectionStart());
+            assertEquals(expectedWord[1], tapField.getSelectionEnd());
+        } finally {
+            d1.recycle();
+            u1.recycle();
+            d2.recycle();
+            u2.recycle();
+            host.close();
+        }
+    }
+
+    @Test
+    public void hostTypingListenerFiresOnceOnUserTypingAndIgnoresPassiveCalls() {
+        FakeInputConnection hostIc = new FakeInputConnection("Hello", "");
+        InputConnection wrapped = NotesInputConnectionRouter.wrap(hostIc);
+
+        final int[] fired = {0};
+        NotesInputConnectionRouter.setOnHostTypingListener(() -> fired[0]++);
+        try {
+            // Passive calls must NOT dismiss Undo pill prematurely.
+            wrapped.finishComposingText();
+            wrapped.commitText("", 1);
+            assertEquals(0, fired[0]);
+
+            // Typing a character immediately fires one-shot listener once.
+            wrapped.commitText("a", 1);
+            assertEquals(1, fired[0]);
+            wrapped.commitText("b", 1);
+            assertEquals(1, fired[0]);
+
+            // Backspace also dismisses immediately.
+            NotesInputConnectionRouter.setOnHostTypingListener(() -> fired[0]++);
+            wrapped.deleteSurroundingText(1, 0);
+            assertEquals(2, fired[0]);
+
+            // While an in-IME field is active, host typing listener must NOT fire.
+            InImeEditText inIme = new InImeEditText(RuntimeEnvironment.getApplication(), 0xFF1A73E8);
+            NotesInputConnectionRouter.attachEditorField(inIme, null, null);
+            NotesInputConnectionRouter.setOnHostTypingListener(() -> fired[0]++);
+            wrapped.commitText("x", 1);
+            assertEquals(2, fired[0]);
+        } finally {
+            NotesInputConnectionRouter.clearEditorField();
+            NotesInputConnectionRouter.setOnHostTypingListener(null);
         }
     }
 

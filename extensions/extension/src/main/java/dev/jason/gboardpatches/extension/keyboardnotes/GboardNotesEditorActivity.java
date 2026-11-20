@@ -2,6 +2,7 @@ package dev.jason.gboardpatches.extension.keyboardnotes;
 
 import android.annotation.SuppressLint;
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -55,6 +56,8 @@ public final class GboardNotesEditorActivity extends Activity {
 
     private NotesPalette palette;
     private String editingNoteId;
+    private String initialTitle = "";
+    private String initialBody = "";
     private boolean fromImePanel;
     private boolean pinned;
     private boolean committedOrDiscarded;
@@ -89,8 +92,12 @@ public final class GboardNotesEditorActivity extends Activity {
                 ? GboardKeyboardNotesSettings.snapshot(this).findNote(editingNoteId) : null;
         if (existing == null) {
             editingNoteId = null;
+            initialTitle = "";
+            initialBody = "";
             pinned = false;
         } else {
+            initialTitle = existing.title;
+            initialBody = existing.body;
             pinned = existing.pinned;
         }
 
@@ -233,7 +240,7 @@ public final class GboardNotesEditorActivity extends Activity {
         if (existing != null) {
             ImageView deleteBtn = buildIconButton(
                     NotesIcons.DELETE, palette.dangerText, 19, "Delete note",
-                    this::deleteAndFinish);
+                    this::confirmDelete);
             LinearLayout.LayoutParams delLp = (LinearLayout.LayoutParams) deleteBtn.getLayoutParams();
             delLp.setMarginStart(dp(2));
             topBar.addView(deleteBtn, delLp);
@@ -483,11 +490,29 @@ public final class GboardNotesEditorActivity extends Activity {
             }
             return;
         }
+        String normalizedTitle = title.replace('\r', ' ').replace('\n', ' ').trim();
+        if (editingNoteId != null
+                && normalizedTitle.equals(initialTitle)
+                && body.equals(initialBody)) {
+            return;
+        }
         KeyboardNote note = editingNoteId != null
                 ? new KeyboardNote(editingNoteId, title, body, pinned, now)
                 : KeyboardNote.createNew(title, body, pinned, now);
         GboardKeyboardNotesSettings.upsertNote(this, note);
         editingNoteId = note.id;
+    }
+
+    private void confirmDelete() {
+        if (isFinishing()) {
+            return;
+        }
+        new AlertDialog.Builder(this)
+                .setTitle("Delete this note?")
+                .setMessage("This note will be permanently deleted.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Delete", (dialog, which) -> deleteAndFinish())
+                .show();
     }
 
     private void updateLeadingButton() {

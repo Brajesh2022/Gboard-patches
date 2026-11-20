@@ -6,6 +6,7 @@ import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -57,14 +58,22 @@ final class GboardInImeNoteSheet {
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
 
     private String editingNoteId;
+    private final String initialTitle;
+    private final String initialBody;
     private final boolean pinned;
     private boolean finished;
 
     private PopupWindow popup;
+    private FrameLayout backdrop;
     private FrameLayout sheetContainer;
+    private LinearLayout deleteConfirmBar;
+    private LinearLayout floatingSelectionPill;
+    private InImeMagnifierView magnifierView;
     private InImeEditText titleInput;
     private InImeEditText bodyInput;
+    private InImeEditText focusedField;
     private NotesScrollContainer editorScroll;
+    private final RectF tempSelRect = new RectF();
     private Runnable dismissToastRunnable;
     private int maxEditorHeightPx;
     private int popupWidthPx;
@@ -86,6 +95,8 @@ final class GboardInImeNoteSheet {
         this.palette = NotesPalette.from(context);
         this.listener = listener;
         this.editingNoteId = existing != null ? existing.id : null;
+        this.initialTitle = existing != null ? existing.title : "";
+        this.initialBody = existing != null ? existing.body : "";
         this.pinned = existing != null && existing.pinned;
     }
 
@@ -149,7 +160,7 @@ final class GboardInImeNoteSheet {
 
             // Backdrop occupies ONLY the region above Gboard's toolbar.
             // Tapping anywhere in the dimmed space above the sheet closes straight to keyboard.
-            FrameLayout backdrop = new FrameLayout(context);
+            backdrop = new FrameLayout(context);
             backdrop.setBackgroundColor(NotesPalette.withAlpha(Color.BLACK, palette.dark ? 0x52 : 0x38));
             backdrop.setPadding(0, topSafeInset, 0, 0);
             backdrop.setClickable(true);
@@ -164,12 +175,16 @@ final class GboardInImeNoteSheet {
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
+            content.setClipChildren(false);
+            content.setClipToPadding(false);
             content.setPadding(dp(8), dp(6), dp(8), dp(8));
 
             // Compact header: [⌄ Notes menu] [Title inline] [Import*] [Copy] [Delete*] [Done]
             LinearLayout topBar = new LinearLayout(context);
             topBar.setOrientation(LinearLayout.HORIZONTAL);
             topBar.setGravity(Gravity.CENTER_VERTICAL);
+            topBar.setClipChildren(false);
+            topBar.setClipToPadding(false);
             topBar.setPadding(dp(2), dp(2), dp(6), dp(2));
 
             topBar.addView(buildIconButton(
@@ -207,7 +222,7 @@ final class GboardInImeNoteSheet {
             if (existing != null) {
                 ImageView deleteBtn = buildIconButton(
                         NotesIcons.DELETE, palette.dangerText, 19, "Delete note",
-                        this::deleteAndClose);
+                        this::toggleDeleteConfirmation);
                 LinearLayout.LayoutParams delLp =
                         (LinearLayout.LayoutParams) deleteBtn.getLayoutParams();
                 delLp.setMarginStart(dp(2));
@@ -240,6 +255,15 @@ final class GboardInImeNoteSheet {
             hairlineLp.setMargins(dp(8), dp(2), dp(8), dp(4));
             content.addView(hairline, hairlineLp);
 
+            if (existing != null) {
+                deleteConfirmBar = buildDeleteConfirmationBar();
+                deleteConfirmBar.setVisibility(View.GONE);
+                LinearLayout.LayoutParams confirmLp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                confirmLp.setMargins(dp(6), dp(2), dp(6), dp(6));
+                content.addView(deleteConfirmBar, confirmLp);
+            }
+
             editorScroll = new NotesScrollContainer(context, palette);
             bodyInput = new InImeEditText(context, palette.accentTint);
             bodyInput.setBackground(null);
@@ -254,7 +278,7 @@ final class GboardInImeNoteSheet {
             bodyInput.setInputType(InputType.TYPE_CLASS_TEXT
                     | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                     | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-            bodyInput.setPadding(dp(12), dp(6), dp(16), dp(12));
+            bodyInput.setPadding(dp(12), dp(6), dp(16), dp(24));
             if (existing != null && !existing.body.isEmpty()) {
                 bodyInput.setText(existing.body);
                 bodyInput.setSelection(existing.body.length());
@@ -269,6 +293,7 @@ final class GboardInImeNoteSheet {
                 @Override
                 public void onCursorOrTextChanged(InImeEditText field, int selStart, int selEnd) {
                     NotesInputConnectionRouter.notifyFieldCursorMoved(field, selStart, selEnd);
+                    updateSelectionActionBar();
                     if (field == bodyInput) {
                         ensureBodyCursorVisible();
                     }
@@ -284,6 +309,7 @@ final class GboardInImeNoteSheet {
 
                 @Override
                 public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    hideDeleteConfirmation();
                 }
 
                 @Override
@@ -298,6 +324,8 @@ final class GboardInImeNoteSheet {
                     (v, l, t, r, b, ol, ot, or, ob) -> mainHandler.post(this::clampEditorHeight));
 
             editorScroll.setContentView(bodyInput);
+            editorScroll.scrollView().setOnScrollChangeListener(
+                    (v, scrollX, scrollY, oldScrollX, oldScrollY) -> updateSelectionActionBar());
             content.addView(editorScroll, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
@@ -308,6 +336,37 @@ final class GboardInImeNoteSheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             sheetLp.gravity = Gravity.BOTTOM;
             backdrop.addView(sheetContainer, sheetLp);
+
+            floatingSelectionPill = buildSelectionActionBar();
+            floatingSelectionPill.setVisibility(View.GONE);
+            FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
+            pillLp.gravity = Gravity.TOP | Gravity.START;
+            backdrop.addView(floatingSelectionPill, pillLp);
+
+            magnifierView = new InImeMagnifierView(
+                    context, palette.panelSurface, palette.hairlineStroke);
+            backdrop.addView(magnifierView, magnifierView.createOverlayLayoutParams());
+
+            InImeEditText.MagnifierListener magnifierListener =
+                    new InImeEditText.MagnifierListener() {
+                        @Override
+                        public void onMagnifierMove(
+                                InImeEditText field, float sourceX, float sourceY) {
+                            if (magnifierView != null && backdrop != null) {
+                                magnifierView.showAt(backdrop, field, sourceX, sourceY);
+                            }
+                        }
+
+                        @Override
+                        public void onMagnifierHide() {
+                            if (magnifierView != null) {
+                                magnifierView.hide();
+                            }
+                        }
+                    };
+            titleInput.setMagnifierListener(magnifierListener);
+            bodyInput.setMagnifierListener(magnifierListener);
 
             popup = new PopupWindow(backdrop, popupWidthPx, lastPopupHeightPx, false);
             popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -485,9 +544,11 @@ final class GboardInImeNoteSheet {
         if (finished || field == null) {
             return null;
         }
+        focusedField = field;
         boolean isTitle = field == titleInput;
         titleInput.setActiveField(isTitle);
         bodyInput.setActiveField(!isTitle);
+        updateSelectionActionBar();
         Runnable nextField = isTitle ? () -> activateField(bodyInput) : null;
         return NotesInputConnectionRouter.attachEditorField(
                 field,
@@ -500,6 +561,239 @@ final class GboardInImeNoteSheet {
                         // Ignore decoder sync errors.
                     }
                 });
+    }
+
+    @SuppressLint("SetTextI18n")
+    private LinearLayout buildSelectionActionBar() {
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(roundedStroke(
+                palette.cardSurface, palette.hairlineStroke, dp(18), dp(1)));
+        bar.setElevation(dp(8));
+        bar.setPadding(dp(4), dp(2), dp(4), dp(2));
+        bar.setClickable(true);
+
+        bar.addView(buildSelectionChip("Cut", this::cutSelectedText));
+        bar.addView(buildSelectionChip("Copy", this::copySelectedText));
+        bar.addView(buildSelectionChip("Paste", this::pasteClipboardIntoField));
+        bar.addView(buildSelectionChip("Select all", this::selectAllInActiveField));
+        return bar;
+    }
+
+    private TextView buildSelectionChip(String label, Runnable action) {
+        TextView chip = new TextView(context);
+        chip.setText(label);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        chip.setTextColor(palette.primaryText);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setPadding(dp(11), 0, dp(11), 0);
+        chip.setBackground(rippleRounded(0x00000000, palette.ripple, dp(14)));
+        chip.setClickable(true);
+        chip.setFocusable(true);
+        chip.setOnClickListener(v -> {
+            if (action != null) {
+                action.run();
+            }
+        });
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        chip.setLayoutParams(lp);
+        return chip;
+    }
+
+    private void updateSelectionActionBar() {
+        if (floatingSelectionPill == null || backdrop == null) {
+            return;
+        }
+        InImeEditText field = activeEditField();
+        if (field == null || !field.hasTextSelection() || field.isDraggingSelection()
+                || !field.computeSelectionBoundsInView(tempSelRect)) {
+            floatingSelectionPill.setVisibility(View.GONE);
+            return;
+        }
+        int backdropWidth = backdrop.getWidth();
+        int backdropHeight = backdrop.getHeight();
+        if (backdropWidth <= 0 || backdropHeight <= 0) {
+            backdrop.post(this::updateSelectionActionBar);
+            return;
+        }
+
+        int[] fieldLoc = new int[2];
+        int[] backdropLoc = new int[2];
+        field.getLocationInWindow(fieldLoc);
+        backdrop.getLocationInWindow(backdropLoc);
+        float relX = fieldLoc[0] - backdropLoc[0];
+        float relY = fieldLoc[1] - backdropLoc[1];
+
+        float selLeft = relX + tempSelRect.left;
+        float selTop = relY + tempSelRect.top;
+        float selRight = relX + tempSelRect.right;
+        float selBottom = relY + tempSelRect.bottom;
+
+        // If body selection is scrolled completely out of the visible scroll viewport, hide pill.
+        if (field == bodyInput && editorScroll != null) {
+            int[] scrollLoc = new int[2];
+            editorScroll.getLocationInWindow(scrollLoc);
+            float scrollTop = scrollLoc[1] - backdropLoc[1];
+            float scrollBottom = scrollTop + editorScroll.getHeight();
+            if (selBottom < scrollTop || selTop > scrollBottom) {
+                floatingSelectionPill.setVisibility(View.GONE);
+                return;
+            }
+            selTop = Math.max(selTop, scrollTop);
+            selBottom = Math.min(selBottom, scrollBottom);
+        }
+
+        floatingSelectionPill.measure(
+                View.MeasureSpec.makeMeasureSpec(backdropWidth - dp(16), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(dp(36), View.MeasureSpec.EXACTLY));
+        int pillW = floatingSelectionPill.getMeasuredWidth();
+        int pillH = floatingSelectionPill.getMeasuredHeight();
+        if (pillW <= 0 || pillH <= 0) {
+            return;
+        }
+
+        float centerX = (selLeft + selRight) * 0.5f;
+        int minX = dp(8);
+        int maxX = Math.max(minX, backdropWidth - pillW - dp(8));
+        int targetX = Math.max(minX, Math.min(maxX, Math.round(centerX - pillW * 0.5f)));
+
+        int topPadding = backdrop.getPaddingTop();
+        int minY = topPadding + dp(6);
+        int maxY = Math.max(minY, backdropHeight - pillH - dp(8));
+        // Anchor directly above selected text; flip below handles only if near the top edge.
+        int targetY = Math.round(selTop - pillH - dp(10));
+        if (targetY < minY) {
+            targetY = Math.min(maxY, Math.round(selBottom + dp(24)));
+        }
+
+        FrameLayout.LayoutParams lp =
+                (FrameLayout.LayoutParams) floatingSelectionPill.getLayoutParams();
+        lp.leftMargin = targetX;
+        lp.topMargin = targetY - topPadding;
+        floatingSelectionPill.setLayoutParams(lp);
+        floatingSelectionPill.setVisibility(View.VISIBLE);
+        floatingSelectionPill.bringToFront();
+    }
+
+    private InImeEditText activeEditField() {
+        if (focusedField != null) {
+            return focusedField;
+        }
+        return bodyInput;
+    }
+
+    private void cutSelectedText() {
+        InImeEditText field = activeEditField();
+        if (field == null || !field.hasTextSelection()) {
+            return;
+        }
+        Editable editable = field.getText();
+        if (editable == null) {
+            return;
+        }
+        int start = Math.max(0, Math.min(field.getSelectionStart(), field.getSelectionEnd()));
+        int end = Math.min(editable.length(),
+                Math.max(field.getSelectionStart(), field.getSelectionEnd()));
+        if (start >= end) {
+            return;
+        }
+        String selected = editable.subSequence(start, end).toString();
+        copyPlainTextToClipboard(selected);
+        editable.delete(start, end);
+        field.setSelection(start);
+        updateSelectionActionBar();
+        showInlineToast("Cut");
+    }
+
+    private void copySelectedText() {
+        InImeEditText field = activeEditField();
+        if (field == null || !field.hasTextSelection()) {
+            return;
+        }
+        Editable editable = field.getText();
+        if (editable == null) {
+            return;
+        }
+        int start = Math.max(0, Math.min(field.getSelectionStart(), field.getSelectionEnd()));
+        int end = Math.min(editable.length(),
+                Math.max(field.getSelectionStart(), field.getSelectionEnd()));
+        if (start >= end) {
+            return;
+        }
+        String selected = editable.subSequence(start, end).toString();
+        if (copyPlainTextToClipboard(selected)) {
+            field.setSelection(end);
+            updateSelectionActionBar();
+            showInlineToast("Copied");
+        }
+    }
+
+    private void pasteClipboardIntoField() {
+        InImeEditText field = activeEditField();
+        if (field == null) {
+            return;
+        }
+        Editable editable = field.getText();
+        if (editable == null) {
+            return;
+        }
+        String clipText = readClipboardText();
+        if (clipText == null || clipText.isEmpty()) {
+            showInlineToast("Clipboard empty");
+            return;
+        }
+        int start = Math.max(0, Math.min(field.getSelectionStart(), field.getSelectionEnd()));
+        int end = Math.min(editable.length(),
+                Math.max(field.getSelectionStart(), field.getSelectionEnd()));
+        editable.replace(start, end, clipText);
+        field.setSelection(start + clipText.length());
+        updateSelectionActionBar();
+    }
+
+    private void selectAllInActiveField() {
+        InImeEditText field = activeEditField();
+        if (field == null || field.length() == 0) {
+            return;
+        }
+        field.setSelection(0, field.length());
+        updateSelectionActionBar();
+    }
+
+    private boolean copyPlainTextToClipboard(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
+        }
+        try {
+            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+            if (clipboard != null) {
+                clipboard.setPrimaryClip(ClipData.newPlainText("Note", text));
+                return true;
+            }
+        } catch (Throwable ignored) {
+            // Fail closed.
+        }
+        return false;
+    }
+
+    private String readClipboardText() {
+        try {
+            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+            if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                return null;
+            }
+            ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) {
+                return null;
+            }
+            CharSequence text = clip.getItemAt(0).coerceToText(context);
+            return text == null ? null : text.toString();
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private int findVisibleGboardTop(FrameLayout host) {
@@ -648,11 +942,88 @@ final class GboardInImeNoteSheet {
             }
             return;
         }
+        String normalizedTitle = title.replace('\r', ' ').replace('\n', ' ').trim();
+        if (editingNoteId != null
+                && normalizedTitle.equals(initialTitle)
+                && body.equals(initialBody)) {
+            // Unchanged view/copy should not bump the note to the top.
+            return;
+        }
         KeyboardNote note = editingNoteId != null
                 ? new KeyboardNote(editingNoteId, title, body, pinned, now)
                 : KeyboardNote.createNew(title, body, pinned, now);
         GboardKeyboardNotesSettings.upsertNote(context, note);
         editingNoteId = note.id;
+    }
+
+    @SuppressLint("SetTextI18n")
+    private LinearLayout buildDeleteConfirmationBar() {
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(roundedStroke(
+                palette.cardSurface,
+                NotesPalette.withAlpha(palette.dangerText, 0x44),
+                dp(14),
+                dp(1)));
+        bar.setPadding(dp(12), dp(6), dp(6), dp(6));
+
+        TextView prompt = new TextView(context);
+        prompt.setText("Delete this note?");
+        prompt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+        prompt.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        prompt.setTextColor(palette.primaryText);
+        prompt.setSingleLine(true);
+        bar.addView(prompt, new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        TextView cancelBtn = new TextView(context);
+        cancelBtn.setText("Cancel");
+        cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        cancelBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        cancelBtn.setTextColor(palette.secondaryText);
+        cancelBtn.setGravity(Gravity.CENTER);
+        cancelBtn.setPadding(dp(12), 0, dp(12), 0);
+        cancelBtn.setBackground(rippleRounded(0x00000000, palette.ripple, dp(15)));
+        cancelBtn.setClickable(true);
+        cancelBtn.setFocusable(true);
+        cancelBtn.setOnClickListener(v -> hideDeleteConfirmation());
+        bar.addView(cancelBtn, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+
+        TextView confirmBtn = new TextView(context);
+        confirmBtn.setText("Delete");
+        confirmBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
+        confirmBtn.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        confirmBtn.setTextColor(palette.dangerText);
+        confirmBtn.setGravity(Gravity.CENTER);
+        confirmBtn.setPadding(dp(14), 0, dp(14), 0);
+        confirmBtn.setBackground(rippleRounded(
+                NotesPalette.withAlpha(palette.dangerText, 0x22),
+                palette.ripple,
+                dp(16)));
+        confirmBtn.setClickable(true);
+        confirmBtn.setFocusable(true);
+        confirmBtn.setOnClickListener(v -> deleteAndClose());
+        LinearLayout.LayoutParams confirmLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32));
+        confirmLp.setMarginStart(dp(4));
+        bar.addView(confirmBtn, confirmLp);
+        return bar;
+    }
+
+    private void toggleDeleteConfirmation() {
+        if (deleteConfirmBar == null) {
+            return;
+        }
+        boolean show = deleteConfirmBar.getVisibility() != View.VISIBLE;
+        deleteConfirmBar.setVisibility(show ? View.VISIBLE : View.GONE);
+    }
+
+    private void hideDeleteConfirmation() {
+        if (deleteConfirmBar != null && deleteConfirmBar.getVisibility() == View.VISIBLE) {
+            deleteConfirmBar.setVisibility(View.GONE);
+        }
     }
 
     private void saveAndCloseToKeyboard() {
@@ -744,6 +1115,15 @@ final class GboardInImeNoteSheet {
                 radiusPx, radiusPx, radiusPx, radiusPx,
                 0f, 0f, 0f, 0f
         });
+        drawable.setStroke(strokeWidthPx, strokeColor);
+        return drawable;
+    }
+
+    private GradientDrawable roundedStroke(int fillColor, int strokeColor,
+            int radiusPx, int strokeWidthPx) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(fillColor);
+        drawable.setCornerRadius(radiusPx);
         drawable.setStroke(strokeWidthPx, strokeColor);
         return drawable;
     }

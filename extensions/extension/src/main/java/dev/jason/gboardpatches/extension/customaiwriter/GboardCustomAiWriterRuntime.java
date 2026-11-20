@@ -4,11 +4,15 @@ import android.content.Context;
 import android.inputmethodservice.InputMethodService;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.inputmethod.InputConnection;
 import android.widget.FrameLayout;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicLong;
+
+import dev.jason.gboardpatches.extension.keyboardnotes.GboardKeyboardNotesRuntime;
+import dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter;
 
 /** Lifecycle and single-flight execution coordinator for Custom AI Writing Tools. */
 public final class GboardCustomAiWriterRuntime {
@@ -27,12 +31,16 @@ public final class GboardCustomAiWriterRuntime {
     private static final AtomicLong REQUEST_SEQ = new AtomicLong(0L);
 
     private static GeminiApiClient.CancellationHandle activeRequest;
+    private static CustomAiVocabularySheet activeVocabularySheet;
     private static Runnable pendingAutoDismiss;
 
     private GboardCustomAiWriterRuntime() {
     }
 
     public static void start(Object receiver) {
+        if (GboardKeyboardNotesRuntime.isSuppressingSyntheticRestart()) {
+            return;
+        }
         end();
         try {
             if (receiver instanceof InputMethodService ime) {
@@ -44,9 +52,17 @@ public final class GboardCustomAiWriterRuntime {
     }
 
     public static void end() {
+        if (GboardKeyboardNotesRuntime.isSuppressingSyntheticRestart()) {
+            return;
+        }
         try {
             cancelActiveRequest();
             cancelAutoDismiss();
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                dismissVocabularySheetSilently(false);
+            } else {
+                MAIN.post(() -> dismissVocabularySheetSilently(false));
+            }
             FrameLayout host = BRIDGE.findInputAreaHost();
             if (host != null && Looper.myLooper() == Looper.getMainLooper()) {
                 CustomAiOverlayView.dismiss(host);
@@ -87,6 +103,7 @@ public final class GboardCustomAiWriterRuntime {
             }
             cancelActiveRequest();
             cancelAutoDismiss();
+            dismissVocabularySheetSilently(true);
             CustomAiOverlayView.showPromptPicker(host, settings.prompts,
                     new CustomAiOverlayView.PromptPickerListener() {
                         @Override
@@ -110,9 +127,109 @@ public final class GboardCustomAiWriterRuntime {
                 MAIN.post(() -> onPromptButtonClicked(promptId));
                 return;
             }
+            dismissVocabularySheetSilently(true);
             runPrompt(promptId);
         } catch (Throwable ignored) {
             // Access Point click callbacks must fail closed.
+        }
+    }
+
+    public static void onVocabularyButtonClicked() {
+        try {
+            if (Looper.myLooper() != Looper.getMainLooper()) {
+                MAIN.post(GboardCustomAiWriterRuntime::onVocabularyButtonClicked);
+                return;
+            }
+            if (activeVocabularySheet != null && activeVocabularySheet.isShowing()) {
+                dismissVocabularySheetSilently(true);
+                return;
+            }
+            Context context = BRIDGE.context();
+            InputMethodService ime = BRIDGE.service();
+            FrameLayout host = BRIDGE.findInputAreaHost();
+            if (context == null || ime == null || host == null) {
+                return;
+            }
+            GboardCustomAiWriterSettings.Snapshot settings =
+                    GboardCustomAiWriterSettings.snapshot(context);
+            if (!settings.enabled || !settings.showVocabularyButton) {
+                return;
+            }
+            cancelActiveRequest();
+            cancelAutoDismiss();
+            CustomAiOverlayView.dismiss(host);
+
+            if (CustomAiEditorBridge.isPasswordEditor(ime.getCurrentInputEditorInfo())) {
+                showTransientStatus(host, "Disabled in password fields", null, null,
+                        NOTICE_DISMISS_MS);
+                return;
+            }
+            if (settings.providerSpec.requiresApiKey && settings.apiKey.isEmpty()) {
+                showTransientStatus(host,
+                        "Add " + settings.providerSpec.displayName + " API key in Settings",
+                        null, null, NOTICE_DISMISS_MS);
+                return;
+            }
+            if (settings.effectiveBaseUrl.isEmpty()) {
+                showTransientStatus(host, "Set custom endpoint URL in Settings", null, null,
+                        NOTICE_DISMISS_MS);
+                return;
+            }
+
+            activeVocabularySheet = CustomAiVocabularySheet.show(
+                    context,
+                    ime,
+                    host,
+                    CLIENT,
+                    EXECUTOR,
+                    new CustomAiVocabularySheet.Listener() {
+                        @Override
+                        public void onWordAccepted(
+                                InputConnection hostConnection,
+                                CustomAiEditorBridge.VocabularySelectionCapture selectionCapture,
+                                String word) {
+                            activeVocabularySheet = null;
+                            CustomAiEditorBridge.UndoRecord undo = BRIDGE.commitVocabularyWord(
+                                    hostConnection, selectionCapture, word);
+                            if (undo == null) {
+                                showTransientStatus(host, "Could not insert word", "Copy", () -> {
+                                    BRIDGE.copyToClipboard(word);
+                                    showTransientStatus(host, "Copied", null, null,
+                                            NO_ISSUES_DISMISS_MS);
+                                }, 3_000L);
+                                return;
+                            }
+                            GboardCustomAiWriterSettings.Snapshot latest =
+                                    GboardCustomAiWriterSettings.snapshot(context);
+                            if (latest.showUndoChip) {
+                                boolean replaced = undo.originalText != null
+                                        && !undo.originalText.isEmpty();
+                                showUndoPill(
+                                        host,
+                                        replaced ? "Replaced" : "Inserted",
+                                        undo);
+                            }
+                        }
+
+                        @Override
+                        public void onDismissed() {
+                            activeVocabularySheet = null;
+                        }
+                    });
+        } catch (Throwable ignored) {
+            // Access Point click callbacks must fail closed.
+        }
+    }
+
+    private static void dismissVocabularySheetSilently(boolean restoreHostKeyboard) {
+        CustomAiVocabularySheet sheet = activeVocabularySheet;
+        activeVocabularySheet = null;
+        if (sheet != null) {
+            try {
+                sheet.dismissSilently(restoreHostKeyboard);
+            } catch (Throwable ignored) {
+                // Best-effort cleanup.
+            }
         }
     }
 
@@ -246,10 +363,7 @@ public final class GboardCustomAiWriterRuntime {
                                 return;
                             }
                             if (settings.showUndoChip) {
-                                showTransientStatus(host, "Replaced", "Undo", () -> {
-                                    BRIDGE.undo(undo);
-                                    dismissOverlay(host);
-                                }, UNDO_DISMISS_MS);
+                                showUndoPill(host, "Replaced", undo);
                             } else {
                                 dismissOverlay(host);
                             }
@@ -273,6 +387,22 @@ public final class GboardCustomAiWriterRuntime {
         }
     }
 
+    private static void showUndoPill(FrameLayout host, String message,
+            CustomAiEditorBridge.UndoRecord undo) {
+        showTransientStatus(host, message, "Undo", () -> {
+            NotesInputConnectionRouter.setOnHostTypingListener(null);
+            BRIDGE.undo(undo);
+            dismissOverlay(host);
+        }, UNDO_DISMISS_MS);
+        NotesInputConnectionRouter.setOnHostTypingListener(() -> {
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                dismissOverlay(host);
+            } else {
+                MAIN.post(() -> dismissOverlay(host));
+            }
+        });
+    }
+
     private static void showTransientStatus(FrameLayout host, String message, String actionLabel,
             Runnable onAction, long durationMs) {
         cancelAutoDismiss();
@@ -285,6 +415,7 @@ public final class GboardCustomAiWriterRuntime {
         cancelAutoDismiss();
         pendingAutoDismiss = () -> {
             try {
+                NotesInputConnectionRouter.setOnHostTypingListener(null);
                 CustomAiOverlayView.dismiss(host);
             } catch (Throwable ignored) {
                 // Best-effort cleanup.
@@ -299,6 +430,7 @@ public final class GboardCustomAiWriterRuntime {
     }
 
     private static void cancelAutoDismiss() {
+        NotesInputConnectionRouter.setOnHostTypingListener(null);
         if (pendingAutoDismiss != null) {
             MAIN.removeCallbacks(pendingAutoDismiss);
             pendingAutoDismiss = null;

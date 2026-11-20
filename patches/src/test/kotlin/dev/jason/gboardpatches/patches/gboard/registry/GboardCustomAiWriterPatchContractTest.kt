@@ -47,8 +47,8 @@ class GboardCustomAiWriterPatchContractTest {
     }
 
     @Test
-    fun allThirtySixVectorDrawablesArePackaged() {
-        assertEquals(36, CUSTOM_AI_WRITER_ICON_FILES.size)
+    fun allThirtySevenVectorDrawablesArePackaged() {
+        assertEquals(37, CUSTOM_AI_WRITER_ICON_FILES.size)
         val loader = javaClass.classLoader
         for (fileName in CUSTOM_AI_WRITER_ICON_FILES) {
             val stream = loader.getResourceAsStream("custom-ai-writer-res/drawable/$fileName")
