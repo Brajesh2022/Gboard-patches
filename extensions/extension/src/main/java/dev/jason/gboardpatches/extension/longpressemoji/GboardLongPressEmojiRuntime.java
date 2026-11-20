@@ -2,11 +2,14 @@ package dev.jason.gboardpatches.extension.longpressemoji;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.Rect;
+import android.graphics.drawable.Drawable;
 import android.util.Log;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewParent;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.TextView;
@@ -252,27 +255,13 @@ public final class GboardLongPressEmojiRuntime {
     }
 
     private static ImageView ensureOverlayView(ViewGroup softKeyView, int sizePx) {
-        Context context = softKeyView.getContext();
-        int topMargin = dpToPx(context, 2.5f);
-        int endMargin = dpToPx(context, 3.5f);
-
         View existing = findOverlayView(softKeyView);
-        if (existing instanceof ImageView imageView) {
-            ViewGroup.LayoutParams lp = imageView.getLayoutParams();
-            if (lp instanceof FrameLayout.LayoutParams flp) {
-                if (flp.width != sizePx || flp.height != sizePx
-                        || flp.topMargin != topMargin || flp.getMarginEnd() != endMargin) {
-                    flp.width = sizePx;
-                    flp.height = sizePx;
-                    flp.topMargin = topMargin;
-                    flp.setMarginEnd(endMargin);
-                    imageView.setLayoutParams(flp);
-                }
-            }
-            return imageView;
+        if (existing instanceof HintOverlayView overlay) {
+            overlay.updateMetrics(sizePx);
+            return overlay;
         }
 
-        ImageView overlay = new ImageView(context);
+        HintOverlayView overlay = new HintOverlayView(softKeyView, sizePx);
         overlay.setTag(OVERLAY_TAG);
         overlay.setScaleType(ImageView.ScaleType.FIT_CENTER);
         overlay.setClickable(false);
@@ -282,12 +271,197 @@ public final class GboardLongPressEmojiRuntime {
         overlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
         overlay.setDuplicateParentStateEnabled(true);
 
+        Context context = softKeyView.getContext();
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(
                 sizePx, sizePx, Gravity.TOP | Gravity.END);
-        lp.topMargin = topMargin;
-        lp.setMarginEnd(endMargin);
+        lp.topMargin = dpToPx(context, 2.5f);
+        lp.setMarginEnd(dpToPx(context, 3.5f));
         softKeyView.addView(overlay, lp);
+        overlay.updatePosition();
         return overlay;
+    }
+
+    /**
+     * Anchors the top-right emoji hint inside the visible keycap bounds of SoftKeyView.
+     * Edge keys such as 'L' (row 2 right) have a wider touch target extending past the visible
+     * keycap; tracking layout bounds keeps the emoji neatly inside the keycap on every key.
+     */
+    static final class HintOverlayView extends ImageView implements View.OnLayoutChangeListener {
+        private final ViewGroup softKeyView;
+        private int sizePx;
+
+        HintOverlayView(ViewGroup softKeyView, int sizePx) {
+            super(softKeyView.getContext());
+            this.softKeyView = softKeyView;
+            this.sizePx = sizePx;
+            softKeyView.addOnLayoutChangeListener(this);
+        }
+
+        void updateMetrics(int newSizePx) {
+            this.sizePx = newSizePx;
+            updatePosition();
+        }
+
+        void updatePosition() {
+            ViewGroup.LayoutParams rawLp = getLayoutParams();
+            if (!(rawLp instanceof FrameLayout.LayoutParams lp)) {
+                return;
+            }
+            Context context = softKeyView.getContext();
+            int baseTop = dpToPx(context, 2.5f);
+            int baseEnd = dpToPx(context, 3.5f);
+
+            int[] insets = computeKeycapTopEndInsets(softKeyView, this, baseTop, baseEnd);
+            int targetTop = insets[0];
+            int targetEnd = insets[1];
+
+            if (lp.width != sizePx || lp.height != sizePx
+                    || lp.topMargin != targetTop || lp.getMarginEnd() != targetEnd) {
+                lp.width = sizePx;
+                lp.height = sizePx;
+                lp.topMargin = targetTop;
+                lp.setMarginEnd(targetEnd);
+                setLayoutParams(lp);
+            }
+        }
+
+        @Override
+        public void onLayoutChange(View v, int left, int top, int right, int bottom,
+                int oldLeft, int oldTop, int oldRight, int oldBottom) {
+            if (getVisibility() == View.VISIBLE) {
+                updatePosition();
+            }
+        }
+    }
+
+    /**
+     * Computes {topMargin, endMargin} for a Gravity.TOP | Gravity.END child of {@code softKeyView}
+     * so it always sits inside the visible keycap even when {@code softKeyView} has extra outer
+     * touch-target width (such as 'L' on QWERTY row 2).
+     */
+    static int[] computeKeycapTopEndInsets(ViewGroup softKeyView, View overlay,
+            int baseTopMargin, int baseEndMargin) {
+        int width = softKeyView.getWidth();
+        int height = softKeyView.getHeight();
+        if (width <= 0 || height <= 0) {
+            return new int[]{baseTopMargin, baseEndMargin};
+        }
+
+        int padTop = softKeyView.getPaddingTop();
+        int padEnd = softKeyView.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                ? softKeyView.getPaddingLeft()
+                : softKeyView.getPaddingRight();
+        int visibleTop = padTop;
+        int visibleRight = width - padEnd;
+
+        View primaryLabel = softKeyView.findViewById(
+                GboardLongPressEmojiReflectionHandles.PRIMARY_LABEL_VIEW_ID);
+
+        // 1. Check for an inner keycap container wrapping primaryLabel or a child drawing the keycap.
+        View keycapView = findInnerKeycapView(softKeyView, primaryLabel, overlay);
+        if (keycapView != null && keycapView.getWidth() > 0 && keycapView.getHeight() > 0) {
+            Rect bounds = relativeBounds(softKeyView, keycapView);
+            int capRight = bounds.right;
+            int capTop = bounds.top;
+            // If the inner container itself carries asymmetric outer right padding (e.g. 'L'),
+            // respect its inner content right edge too.
+            int capPadEnd = keycapView.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                    ? keycapView.getPaddingLeft()
+                    : keycapView.getPaddingRight();
+            int capPadStart = keycapView.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                    ? keycapView.getPaddingRight()
+                    : keycapView.getPaddingLeft();
+            if (capPadEnd > capPadStart + dpToPx(softKeyView.getContext(), 4f)) {
+                capRight -= capPadEnd;
+            }
+            visibleTop = Math.max(visibleTop, capTop);
+            visibleRight = Math.min(visibleRight, capRight);
+        } else {
+            // 2. Check SoftKeyView's own background drawable padding (e.g., InsetDrawable / 9-patch).
+            Drawable bg = softKeyView.getBackground();
+            if (bg != null) {
+                Rect bgPad = new Rect();
+                if (bg.getPadding(bgPad)) {
+                    int bgPadEnd = softKeyView.getLayoutDirection() == View.LAYOUT_DIRECTION_RTL
+                            ? bgPad.left
+                            : bgPad.right;
+                    visibleTop = Math.max(visibleTop, bgPad.top);
+                    visibleRight = Math.min(visibleRight, width - bgPadEnd);
+                }
+            }
+        }
+
+        // 3. Fallback via primaryLabel geometry if the keycap is still flush with the outer edge
+        //    on an edge-padded key like 'L' (whose label is shifted left of center).
+        int extraInsetThreshold = dpToPx(softKeyView.getContext(), 6f);
+        if (primaryLabel != null && primaryLabel.getWidth() > 0
+                && (width - padEnd) - visibleRight < extraInsetThreshold) {
+            Rect labelBounds = relativeBounds(softKeyView, primaryLabel);
+            int contentLeft = labelBounds.left + primaryLabel.getPaddingLeft();
+            int contentRight = labelBounds.right - primaryLabel.getPaddingRight();
+            if (contentRight > contentLeft) {
+                float contentCenterX = (contentLeft + contentRight) * 0.5f;
+                int contentSpan = contentRight - contentLeft;
+                if (contentSpan > width * 0.45f && (width - contentRight) > extraInsetThreshold) {
+                    visibleRight = Math.min(visibleRight, contentRight);
+                } else if (contentCenterX < width * 0.44f && contentCenterX > 0f) {
+                    int inferredCapRight = Math.round(contentCenterX * 2f);
+                    visibleRight = Math.min(visibleRight, inferredCapRight);
+                }
+            }
+        }
+
+        int extraTop = Math.max(0, visibleTop - padTop);
+        int extraEnd = Math.max(0, (width - padEnd) - visibleRight);
+        // Never push the hint past the left half of the key.
+        int maxEnd = Math.max(0, width - dpToPx(softKeyView.getContext(), 16f));
+        int finalEnd = Math.min(extraEnd + baseEndMargin, maxEnd);
+        int finalTop = Math.min(extraTop + baseTopMargin, Math.max(0, height / 2));
+        return new int[]{finalTop, finalEnd};
+    }
+
+    private static View findInnerKeycapView(ViewGroup softKeyView, View primaryLabel,
+            View overlay) {
+        if (primaryLabel != null) {
+            View current = primaryLabel;
+            View innerContainer = null;
+            ViewParent parent = current.getParent();
+            while (parent instanceof ViewGroup group && group != softKeyView) {
+                innerContainer = group;
+                parent = group.getParent();
+            }
+            if (innerContainer != null) {
+                return innerContainer;
+            }
+        }
+        int count = softKeyView.getChildCount();
+        for (int i = 0; i < count; i++) {
+            View child = softKeyView.getChildAt(i);
+            if (child == null || child == overlay || child == primaryLabel) {
+                continue;
+            }
+            if (child.getVisibility() == View.VISIBLE && child.getBackground() != null
+                    && child.getWidth() > 0 && child.getHeight() > 0) {
+                return child;
+            }
+        }
+        return null;
+    }
+
+    private static Rect relativeBounds(ViewGroup ancestor, View descendant) {
+        int left = 0;
+        int top = 0;
+        View current = descendant;
+        while (current != null && current != ancestor) {
+            left += current.getLeft();
+            top += current.getTop();
+            ViewParent parent = current.getParent();
+            if (!(parent instanceof View)) {
+                break;
+            }
+            current = (View) parent;
+        }
+        return new Rect(left, top, left + descendant.getWidth(), top + descendant.getHeight());
     }
 
     private static View findOverlayView(ViewGroup softKeyView) {

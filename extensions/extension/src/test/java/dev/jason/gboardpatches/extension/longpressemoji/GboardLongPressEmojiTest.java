@@ -11,6 +11,9 @@ import static org.junit.Assert.assertTrue;
 import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.view.View;
+import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import org.junit.Before;
 import org.junit.Test;
@@ -149,5 +152,41 @@ public final class GboardLongPressEmojiTest {
                         Color.red(lightFace), Color.green(lightFace), Color.blue(lightFace))
                         > GboardLongPressEmojiHintRenderer.perceptualLuminance(
                         Color.red(lightEye), Color.green(lightEye), Color.blue(lightEye)) + 0.20f);
+    }
+
+    @Test
+    public void keycapInsetsKeepEdgeKeyEmojiInsideVisibleKeycap() {
+        // Case 1: 'L' key with wider SoftKeyView (162px) and inner keycap container (0..108px)
+        FrameLayout edgeSoftKey = new FrameLayout(context);
+        FrameLayout innerCap = new FrameLayout(context);
+        TextView label = new TextView(context);
+        label.setId(GboardLongPressEmojiReflectionHandles.PRIMARY_LABEL_VIEW_ID);
+        label.setText("l");
+        innerCap.addView(label);
+        edgeSoftKey.addView(innerCap);
+
+        edgeSoftKey.layout(0, 0, 162, 120);
+        innerCap.layout(0, 4, 108, 116);
+        label.layout(30, 20, 78, 90);
+
+        int[] insets = GboardLongPressEmojiRuntime.computeKeycapTopEndInsets(
+                edgeSoftKey, new View(context), 4, 6);
+        assertEquals(8, insets[0]);   // 4px capTop + 4px baseTop
+        assertEquals(60, insets[1]);  // (162 - 108) + 6px baseEnd
+
+        // Case 2: 'L' key with flat hierarchy where primaryLabel is shifted left (centerX = 54)
+        FrameLayout flatSoftKey = new FrameLayout(context);
+        TextView flatLabel = new TextView(context);
+        flatLabel.setId(GboardLongPressEmojiReflectionHandles.PRIMARY_LABEL_VIEW_ID);
+        flatLabel.setText("l");
+        flatSoftKey.addView(flatLabel);
+
+        flatSoftKey.layout(0, 0, 162, 120);
+        flatLabel.layout(34, 20, 74, 90); // centerX = 54 => inferred capRight = 108
+
+        int[] flatInsets = GboardLongPressEmojiRuntime.computeKeycapTopEndInsets(
+                flatSoftKey, new View(context), 4, 6);
+        assertEquals(4, flatInsets[0]);
+        assertEquals(60, flatInsets[1]); // (162 - 108) + 6px baseEnd
     }
 }
