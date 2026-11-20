@@ -21,6 +21,9 @@ import org.junit.runner.RunWith;
 import org.robolectric.RobolectricTestRunner;
 import org.robolectric.RuntimeEnvironment;
 
+import java.util.Arrays;
+import java.util.List;
+
 @RunWith(RobolectricTestRunner.class)
 public final class GboardLongPressEmojiTest {
     private Context context;
@@ -37,35 +40,62 @@ public final class GboardLongPressEmojiTest {
     }
 
     @Test
-    public void defaultsCoverAllSixteenKeysAToMAndExcludeTopRowQToP() {
+    public void defaultsCoverAllSixteenKeysAToMWithBaseAndVariants() {
         GboardLongPressEmojiSettings.Snapshot snap = GboardLongPressEmojiSettings.snapshot(context);
         assertTrue(snap.enabled);
         assertEquals(16, snap.mappedKeyCount());
 
         for (String key : GboardLongPressEmojiSettings.ALL_KEYS) {
-            assertNotNull("Expected default emoji for " + key, snap.emojiForLetter(key));
-            assertEquals(snap.emojiForLetter(key), snap.emojiForLetter(key.toUpperCase()));
+            GboardLongPressEmojiSettings.KeyMapping mapping = snap.mappingForLetter(key);
+            assertNotNull("Expected default mapping for " + key, mapping);
+            assertFalse("Expected non-empty base for " + key, mapping.base.isEmpty());
+            assertFalse("Expected default variants for " + key, mapping.variants.isEmpty());
+            assertEquals(mapping, snap.mappingForLetter(key.toUpperCase()));
         }
+
+        // Spot-check curated base + variants including ZWJ sequences
+        assertEquals(
+                Arrays.asList("\uD83D\uDE2D", "\uD83E\uDD2A", "\uD83E\uDD7A", "\uD83D\uDE22"),
+                snap.emojisForLetter("a"));
+        assertEquals(
+                Arrays.asList("\uD83D\uDE02", "\uD83E\uDD23", "\uD83D\uDE06", "\uD83D\uDE05"),
+                snap.emojisForLetter("d"));
+        assertEquals(
+                Arrays.asList("\u2764\uFE0F", "\uD83D\uDC9A", "\uD83D\uDC9B", "\uD83D\uDC95", "\uD83D\uDC97"),
+                snap.emojisForLetter("h"));
+        assertEquals(
+                Arrays.asList("\uD83D\uDC4D", "\uD83D\uDC4E", "\uD83D\uDE42\u200D\u2195\uFE0F", "\uD83D\uDD95"),
+                snap.emojisForLetter("k"));
+        assertEquals(
+                Arrays.asList("\uD83D\uDE4F", "\uD83D\uDE45\u200D\u2642\uFE0F"),
+                snap.emojisForLetter("n"));
+
         String[] topRow = {"q", "w", "e", "r", "t", "y", "u", "i", "o", "p"};
         for (String key : topRow) {
             assertFalse(GboardLongPressEmojiSettings.isSupportedKey(key));
             assertNull(snap.emojiForLetter(key));
+            assertTrue(snap.emojisForLetter(key).isEmpty());
         }
     }
 
     @Test
-    public void customizeClearAndResetPersistAndBumpRevision() {
+    public void customizeVariantsClearAndResetPersistAndBumpRevision() {
         int revBefore = GboardLongPressEmojiSettings.currentRevision();
-        GboardLongPressEmojiSettings.setKeyEmoji(context, "a", "\uD83D\uDE80");
+        GboardLongPressEmojiSettings.setKeyMapping(
+                context, "a", "\uD83D\uDE80", "\uD83D\uDD25\u2728 \uD83D\uDE80 \uD83C\uDF89");
         assertTrue(GboardLongPressEmojiSettings.currentRevision() > revBefore);
 
         GboardLongPressEmojiSettings.Snapshot updated =
                 GboardLongPressEmojiSettings.snapshot(context);
+        // Base is deduplicated out of variants and adjacent emojis split cleanly
         assertEquals("\uD83D\uDE80", updated.emojiForLetter("a"));
-        assertEquals("\uD83D\uDE80", updated.emojiForLetter("A"));
+        assertEquals(
+                Arrays.asList("\uD83D\uDE80", "\uD83D\uDD25", "\u2728", "\uD83C\uDF89"),
+                updated.emojisForLetter("A"));
 
-        GboardLongPressEmojiSettings.setKeyEmoji(context, "a", "");
+        GboardLongPressEmojiSettings.setKeyMapping(context, "a", "", "");
         assertNull(GboardLongPressEmojiSettings.snapshot(context).emojiForLetter("a"));
+        assertTrue(GboardLongPressEmojiSettings.snapshot(context).emojisForLetter("a").isEmpty());
         assertEquals(15, GboardLongPressEmojiSettings.snapshot(context).mappedKeyCount());
 
         GboardLongPressEmojiSettings.clearAllMappings(context);
@@ -73,50 +103,64 @@ public final class GboardLongPressEmojiTest {
 
         GboardLongPressEmojiSettings.resetDefaultMappings(context);
         assertEquals(16, GboardLongPressEmojiSettings.snapshot(context).mappedKeyCount());
-        assertEquals("\uD83D\uDE02", GboardLongPressEmojiSettings.snapshot(context).emojiForLetter("a"));
+        assertEquals("\uD83D\uDE2D", GboardLongPressEmojiSettings.snapshot(context).emojiForLetter("a"));
     }
 
     @Test
     public void disableStopsLookupWithoutLosingCustomMappings() {
-        GboardLongPressEmojiSettings.setKeyEmoji(context, "f", "\uD83D\uDCAF");
+        GboardLongPressEmojiSettings.setKeyMapping(context, "f", "\uD83D\uDCAF", "\uD83D\uDD25");
         GboardLongPressEmojiSettings.setEnabled(context, false);
 
         GboardLongPressEmojiSettings.Snapshot disabled =
                 GboardLongPressEmojiSettings.snapshot(context);
         assertFalse(disabled.enabled);
         assertNull(disabled.emojiForLetter("f"));
+        assertTrue(disabled.emojisForLetter("f").isEmpty());
         assertEquals("\uD83D\uDCAF", disabled.rawEmojiForKey("f"));
+        assertEquals(List.of("\uD83D\uDD25"), disabled.rawMappingForKey("f").variants);
     }
 
     @Test
-    public void sanitizeEmojiPreservesSingleGraphemeClustersAndTrimsMultiples() {
+    public void parseEmojiListPreservesZwjSkinTonesAndVariationSelectors() {
         assertEquals("", GboardLongPressEmojiSettings.sanitizeEmoji(null));
         assertEquals("", GboardLongPressEmojiSettings.sanitizeEmoji("   "));
         assertEquals("\u2764\uFE0F", GboardLongPressEmojiSettings.sanitizeEmoji(" \u2764\uFE0F "));
         assertEquals("\uD83D\uDC4D\uD83C\uDFFD",
                 GboardLongPressEmojiSettings.sanitizeEmoji("\uD83D\uDC4D\uD83C\uDFFD\uD83D\uDD25"));
-        assertEquals("\uD83D\uDE02",
-                GboardLongPressEmojiSettings.sanitizeEmoji("\uD83D\uDE02 hello world"));
+
+        List<String> parsed = GboardLongPressEmojiSettings.parseEmojiList(
+                "\uD83D\uDE42\u200D\u2195\uFE0F\uD83D\uDE42\u200D\u2194\uFE0F "
+                        + "\uD83D\uDE2E\u200D\uD83D\uDCA8,\uD83D\uDE36\u200D\uD83C\uDF2B\uFE0F "
+                        + "\uD83D\uDE45\u200D\u2642\uFE0F");
+        assertEquals(Arrays.asList(
+                "\uD83D\uDE42\u200D\u2195\uFE0F",
+                "\uD83D\uDE42\u200D\u2194\uFE0F",
+                "\uD83D\uDE2E\u200D\uD83D\uDCA8",
+                "\uD83D\uDE36\u200D\uD83C\uDF2B\uFE0F",
+                "\uD83D\uDE45\u200D\u2642\uFE0F"), parsed);
     }
 
     @Test
-    public void prependLabelsAndIconsPreserveAccentsAndQuickActions() {
+    public void prependMultiEmojiLabelsAndIconsPreserveAccentsAndQuickActions() {
+        List<String> emojis = Arrays.asList("\uD83D\uDE2D", "\uD83E\uDD2A", "\uD83E\uDD7A");
         String[] existingLabels = {"\u00E0", "\u00E1", "\u00E2", null};
         String[] existingPayloads = {"\u00E0", "\u00E1", "\u00E2", null};
         String[] labels = GboardLongPressEmojiReflectionHandles.prependLabelsForTest(
-                "\uD83D\uDE02", existingLabels, existingPayloads);
+                emojis, existingLabels, existingPayloads);
         assertArrayEquals(
-                new String[]{"\uD83D\uDE02", "\u00E0", "\u00E1", "\u00E2", null},
+                new String[]{
+                        "\uD83D\uDE2D", "\uD83E\uDD2A", "\uD83E\uDD7A",
+                        "\u00E0", "\u00E1", "\u00E2", null
+                },
                 labels);
 
         int[] icons = GboardLongPressEmojiReflectionHandles.buildPrependedIcons(
-                new int[]{0, 0, 0, 0x7f0804c1}, 4);
-        assertArrayEquals(new int[]{0, 0, 0, 0, 0x7f0804c1}, icons);
+                new int[]{0, 0, 0, 0x7f0804c1}, 4, emojis.size());
+        assertArrayEquals(new int[]{0, 0, 0, 0, 0, 0, 0x7f0804c1}, icons);
     }
 
     @Test
     public void luminancePreservingTintRetainsFacialContrastOnDarkAndLightThemes() {
-        // Synthetic two-tone emoji: bright yellow face (0,0) + dark brown eye (1,0) + transparent (2,0)
         Bitmap darkBmp = Bitmap.createBitmap(3, 1, Bitmap.Config.ARGB_8888);
         darkBmp.setPixel(0, 0, Color.argb(255, 255, 220, 60));
         darkBmp.setPixel(1, 0, Color.argb(255, 45, 30, 15));
@@ -156,7 +200,6 @@ public final class GboardLongPressEmojiTest {
 
     @Test
     public void keycapInsetsKeepEdgeKeyEmojiInsideVisibleKeycap() {
-        // Case 1: 'L' key with wider SoftKeyView (162px) and inner keycap container (0..108px)
         FrameLayout edgeSoftKey = new FrameLayout(context);
         FrameLayout innerCap = new FrameLayout(context);
         TextView label = new TextView(context);
@@ -171,10 +214,9 @@ public final class GboardLongPressEmojiTest {
 
         int[] insets = GboardLongPressEmojiRuntime.computeKeycapTopEndInsets(
                 edgeSoftKey, new View(context), 4, 6);
-        assertEquals(8, insets[0]);   // 4px capTop + 4px baseTop
-        assertEquals(60, insets[1]);  // (162 - 108) + 6px baseEnd
+        assertEquals(8, insets[0]);
+        assertEquals(60, insets[1]);
 
-        // Case 2: 'L' key with flat hierarchy where primaryLabel is shifted left (centerX = 54)
         FrameLayout flatSoftKey = new FrameLayout(context);
         TextView flatLabel = new TextView(context);
         flatLabel.setId(GboardLongPressEmojiReflectionHandles.PRIMARY_LABEL_VIEW_ID);
@@ -182,11 +224,11 @@ public final class GboardLongPressEmojiTest {
         flatSoftKey.addView(flatLabel);
 
         flatSoftKey.layout(0, 0, 162, 120);
-        flatLabel.layout(34, 20, 74, 90); // centerX = 54 => inferred capRight = 108
+        flatLabel.layout(34, 20, 74, 90);
 
         int[] flatInsets = GboardLongPressEmojiRuntime.computeKeycapTopEndInsets(
                 flatSoftKey, new View(context), 4, 6);
         assertEquals(4, flatInsets[0]);
-        assertEquals(60, flatInsets[1]); // (162 - 108) + 6px baseEnd
+        assertEquals(60, flatInsets[1]);
     }
 }

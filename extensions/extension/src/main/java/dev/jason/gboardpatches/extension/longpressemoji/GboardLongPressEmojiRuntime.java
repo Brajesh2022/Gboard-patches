@@ -59,12 +59,12 @@ public final class GboardLongPressEmojiRuntime {
 
     private static final class CachedPatch {
         final int revision;
-        final String emoji;
+        final List<String> emojis;
         final Object patchedMetadata;
 
-        CachedPatch(int revision, String emoji, Object patchedMetadata) {
+        CachedPatch(int revision, List<String> emojis, Object patchedMetadata) {
             this.revision = revision;
-            this.emoji = emoji;
+            this.emojis = emojis;
             this.patchedMetadata = patchedMetadata;
         }
     }
@@ -96,8 +96,8 @@ public final class GboardLongPressEmojiRuntime {
                 return original;
             }
             String pressText = handles.extractPressText(original);
-            String emoji = snapshot.emojiForLetter(pressText);
-            if (emoji == null) {
+            List<String> emojis = snapshot.emojisForLetter(pressText);
+            if (emojis.isEmpty()) {
                 return original;
             }
 
@@ -105,19 +105,19 @@ public final class GboardLongPressEmojiRuntime {
                 CachedPatch cached = PATCHED_BY_ORIGINAL.get(original);
                 if (cached != null
                         && cached.revision == snapshot.revision
-                        && emoji.equals(cached.emoji)
+                        && emojis.equals(cached.emojis)
                         && cached.patchedMetadata != null) {
                     return cached.patchedMetadata;
                 }
-                Object patched = handles.prependLongPressEmoji(
-                        softKeyView.getContext(), original, emoji);
+                Object patched = handles.prependLongPressEmojis(
+                        softKeyView.getContext(), original, emojis);
                 if (patched == null) {
                     return original;
                 }
                 if (patched != original) {
                     ORIGINAL_METADATA_BY_PATCHED.put(patched, new WeakReference<>(original));
                 }
-                PATCHED_BY_ORIGINAL.put(original, new CachedPatch(snapshot.revision, emoji, patched));
+                PATCHED_BY_ORIGINAL.put(original, new CachedPatch(snapshot.revision, emojis, patched));
                 return patched;
             }
         } catch (Throwable throwable) {

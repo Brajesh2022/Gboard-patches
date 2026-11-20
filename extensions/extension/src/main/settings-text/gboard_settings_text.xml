@@ -4160,6 +4160,18 @@
         <translation locale="en">Enter any emoji from your keyboard or pick one below.</translation>
         <translation locale="zh-Hant">從鍵盤輸入任意表情符號，或從下方快速選取。</translation>
     </string>
+    <string name="gboard_long_press_emoji_base_label">
+        <translation locale="en">Primary emoji (shown on key)</translation>
+        <translation locale="zh-Hant">主要表情符號（顯示於按鍵上）</translation>
+    </string>
+    <string name="gboard_long_press_emoji_variants_label">
+        <translation locale="en">Swipe variants (long-press popup)</translation>
+        <translation locale="zh-Hant">長按滑動變體表情符號</translation>
+    </string>
+    <string name="gboard_long_press_emoji_variants_hint">
+        <translation locale="en">Enter extra emojis with or without spaces. Tap a field then tap Quick pick below.</translation>
+        <translation locale="zh-Hant">輸入額外表情符號（可加空格或不加）。點擊輸入框後可從下方快速選取。</translation>
+    </string>
     <string name="gboard_long_press_emoji_quick_pick">
         <translation locale="en">Quick pick</translation>
         <translation locale="zh-Hant">快速選取</translation>

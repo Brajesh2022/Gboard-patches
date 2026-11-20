@@ -130,7 +130,9 @@ final class GboardLongPressEmojiMapperView extends LinearLayout {
     private View buildKeycap(String key) {
         Context context = getContext();
         String upper = key.toUpperCase(Locale.ROOT);
-        String emoji = snapshot.rawEmojiForKey(key);
+        GboardLongPressEmojiSettings.KeyMapping mapping = snapshot.rawMappingForKey(key);
+        String emoji = mapping.base;
+        int variantCount = mapping.variants.size();
 
         FrameLayout cap = new FrameLayout(context);
         GradientDrawable shape = new GradientDrawable();
@@ -168,6 +170,19 @@ final class GboardLongPressEmojiMapperView extends LinearLayout {
                 emojiLp.setMarginEnd(dp(3));
                 cap.addView(emojiView, emojiLp);
             }
+            if (variantCount > 0) {
+                TextView badge = new TextView(context);
+                badge.setText("+" + variantCount);
+                badge.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8f);
+                badge.setTextColor(palette.secondaryText);
+                badge.setIncludeFontPadding(false);
+                FrameLayout.LayoutParams badgeLp = new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                        Gravity.BOTTOM | Gravity.END);
+                badgeLp.bottomMargin = dp(2);
+                badgeLp.setMarginEnd(dp(3));
+                cap.addView(badge, badgeLp);
+            }
         }
 
         cap.setContentDescription(upper + (emoji.isEmpty() ? "" : " " + emoji));
@@ -181,34 +196,72 @@ final class GboardLongPressEmojiMapperView extends LinearLayout {
     private void showKeyEditorDialog(String key) {
         Context context = getContext();
         String upper = key.toUpperCase(Locale.ROOT);
-        String current = snapshot.rawEmojiForKey(key);
-        String defaultEmoji = GboardLongPressEmojiSettings.defaultEmojiForKey(key);
+        GboardLongPressEmojiSettings.KeyMapping current = snapshot.rawMappingForKey(key);
+        GboardLongPressEmojiSettings.KeyMapping defaults =
+                GboardLongPressEmojiSettings.defaultMappingForKey(key);
 
         LinearLayout content = new LinearLayout(context);
         content.setOrientation(VERTICAL);
         content.setPadding(dp(20), dp(12), dp(20), dp(8));
 
-        TextView subtitle = new TextView(context);
-        subtitle.setText(GboardSettingsText.get(
-                context, R.string.gboard_long_press_emoji_dialog_hint));
-        subtitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f);
-        subtitle.setTextColor(palette.secondaryText);
-        content.addView(subtitle, new LayoutParams(
+        TextView baseLabel = new TextView(context);
+        baseLabel.setText(GboardSettingsText.get(
+                context, R.string.gboard_long_press_emoji_base_label));
+        baseLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        baseLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        baseLabel.setTextColor(palette.secondaryText);
+        content.addView(baseLabel, new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        EditText input = new EditText(context);
-        input.setText(current);
-        input.setSelection(current.length());
-        input.setHint(defaultEmoji);
-        input.setSingleLine(true);
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f);
-        input.setGravity(Gravity.CENTER);
-        input.setPadding(dp(12), dp(10), dp(12), dp(10));
-        LayoutParams inputLp = new LayoutParams(
+        EditText baseInput = new EditText(context);
+        baseInput.setText(current.base);
+        baseInput.setSelection(current.base.length());
+        baseInput.setHint(defaults.base);
+        baseInput.setSingleLine(true);
+        baseInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        baseInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f);
+        baseInput.setGravity(Gravity.CENTER);
+        baseInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LayoutParams baseInputLp = new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        inputLp.topMargin = dp(10);
-        content.addView(input, inputLp);
+        baseInputLp.topMargin = dp(4);
+        content.addView(baseInput, baseInputLp);
+
+        TextView variantsLabel = new TextView(context);
+        variantsLabel.setText(GboardSettingsText.get(
+                context, R.string.gboard_long_press_emoji_variants_label));
+        variantsLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        variantsLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        variantsLabel.setTextColor(palette.secondaryText);
+        LayoutParams variantsLabelLp = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        variantsLabelLp.topMargin = dp(12);
+        content.addView(variantsLabel, variantsLabelLp);
+
+        TextView variantsHint = new TextView(context);
+        variantsHint.setText(GboardSettingsText.get(
+                context, R.string.gboard_long_press_emoji_variants_hint));
+        variantsHint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f);
+        variantsHint.setTextColor(palette.secondaryText);
+        LayoutParams variantsHintLp = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        variantsHintLp.topMargin = dp(2);
+        content.addView(variantsHint, variantsHintLp);
+
+        String formattedVariants = current.formattedVariants();
+        EditText variantsInput = new EditText(context);
+        variantsInput.setText(formattedVariants);
+        variantsInput.setSelection(formattedVariants.length());
+        variantsInput.setHint(defaults.formattedVariants());
+        variantsInput.setSingleLine(true);
+        variantsInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        variantsInput.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20f);
+        variantsInput.setGravity(Gravity.CENTER);
+        variantsInput.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LayoutParams variantsInputLp = new LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        variantsInputLp.topMargin = dp(4);
+        content.addView(variantsInput, variantsInputLp);
 
         TextView quickLabel = new TextView(context);
         quickLabel.setText(GboardSettingsText.get(
@@ -238,8 +291,15 @@ final class GboardLongPressEmojiMapperView extends LinearLayout {
                     ColorStateList.valueOf(palette.ripple), chipBg, null));
             chip.setOnClickListener(v -> {
                 v.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
-                input.setText(candidate);
-                input.setSelection(candidate.length());
+                if (variantsInput.hasFocus()) {
+                    String existing = variantsInput.getText().toString().trim();
+                    String updated = existing.isEmpty() ? candidate : (existing + " " + candidate);
+                    variantsInput.setText(updated);
+                    variantsInput.setSelection(updated.length());
+                } else {
+                    baseInput.setText(candidate);
+                    baseInput.setSelection(candidate.length());
+                }
             });
             LayoutParams chipLp = new LayoutParams(dp(40), dp(40));
             chipLp.rightMargin = dp(6);
@@ -255,14 +315,17 @@ final class GboardLongPressEmojiMapperView extends LinearLayout {
                 .setTitle(dialogTitle)
                 .setView(content)
                 .setPositiveButton(android.R.string.ok, (d, which) -> {
-                    GboardLongPressEmojiSettings.setKeyEmoji(
-                            context, key, input.getText().toString());
+                    GboardLongPressEmojiSettings.setKeyMapping(
+                            context,
+                            key,
+                            baseInput.getText().toString(),
+                            variantsInput.getText().toString());
                     GboardPatchesSettingsContract.refresh(host);
                 })
                 .setNeutralButton(
                         GboardSettingsText.get(context, R.string.gboard_long_press_emoji_clear_key),
                         (d, which) -> {
-                            GboardLongPressEmojiSettings.setKeyEmoji(context, key, "");
+                            GboardLongPressEmojiSettings.setKeyMapping(context, key, "", "");
                             GboardPatchesSettingsContract.refresh(host);
                         })
                 .setNegativeButton(android.R.string.cancel, null)

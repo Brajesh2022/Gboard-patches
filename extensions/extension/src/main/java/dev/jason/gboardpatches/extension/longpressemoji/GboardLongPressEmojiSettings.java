@@ -4,16 +4,23 @@ import android.content.Context;
 import android.content.SharedPreferences;
 
 import java.text.BreakIterator;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
 
 /**
  * Direct-Boot-safe settings store for Long-Press Emoji Keys (QWERTY rows 2 & 3: A-L, Z-M).
+ * Each key maps a primary (base) emoji displayed on the keycap & selected first on long press,
+ * plus optional swipe variants displayed right after the base emoji in the long-press popup.
  */
 public final class GboardLongPressEmojiSettings {
     public static final String PREF_FILE = "gboard_patches_long_press_emoji_keys";
@@ -22,6 +29,7 @@ public final class GboardLongPressEmojiSettings {
     public static final String KEY_COLOR_MODE = "pref_color_mode";
     public static final String KEY_HINT_SIZE = "pref_hint_size";
     public static final String KEY_PREFIX = "pref_key_";
+    public static final String VARIANTS_PREFIX = "pref_variants_";
 
     public static final String COLOR_MATERIAL_ACCENT = "material_accent";
     public static final String COLOR_MATERIAL_KEY = "material_key";
@@ -30,6 +38,8 @@ public final class GboardLongPressEmojiSettings {
     public static final String SIZE_SMALL = "small";
     public static final String SIZE_MEDIUM = "medium";
     public static final String SIZE_LARGE = "large";
+
+    public static final int MAX_VARIANTS_PER_KEY = 8;
 
     public static final String[] ROW2_KEYS = {
             "a", "s", "d", "f", "g", "h", "j", "k", "l"
@@ -42,10 +52,82 @@ public final class GboardLongPressEmojiSettings {
             "z", "x", "c", "v", "b", "n", "m"
     };
 
-    private static final Map<String, String> DEFAULT_MAPPINGS = buildDefaultMappings();
+    private static final Map<String, KeyMapping> DEFAULT_MAPPINGS = buildDefaultMappings();
     private static final AtomicInteger REVISION = new AtomicInteger(1);
 
     private GboardLongPressEmojiSettings() {
+    }
+
+    public static final class KeyMapping {
+        public static final KeyMapping EMPTY = new KeyMapping("", Collections.emptyList());
+
+        public final String base;
+        public final List<String> variants;
+        private final List<String> allEmojis;
+
+        public KeyMapping(String base, List<String> variants) {
+            String cleanBase = sanitizeEmoji(base);
+            this.base = cleanBase;
+
+            List<String> cleanVariants = new ArrayList<String>();
+            if (!cleanBase.isEmpty() && variants != null) {
+                Set<String> seen = new LinkedHashSet<String>();
+                seen.add(cleanBase);
+                for (String raw : variants) {
+                    if (cleanVariants.size() >= MAX_VARIANTS_PER_KEY) {
+                        break;
+                    }
+                    String item = sanitizeEmoji(raw);
+                    if (!item.isEmpty() && seen.add(item)) {
+                        cleanVariants.add(item);
+                    }
+                }
+            }
+            this.variants = Collections.unmodifiableList(cleanVariants);
+
+            if (cleanBase.isEmpty()) {
+                this.allEmojis = Collections.emptyList();
+            } else {
+                List<String> combined = new ArrayList<String>(1 + cleanVariants.size());
+                combined.add(cleanBase);
+                combined.addAll(cleanVariants);
+                this.allEmojis = Collections.unmodifiableList(combined);
+            }
+        }
+
+        public boolean isEmpty() {
+            return base.isEmpty();
+        }
+
+        public List<String> allEmojis() {
+            return allEmojis;
+        }
+
+        public String formattedVariants() {
+            if (variants.isEmpty()) {
+                return "";
+            }
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < variants.size(); i++) {
+                if (i > 0) {
+                    sb.append(' ');
+                }
+                sb.append(variants.get(i));
+            }
+            return sb.toString();
+        }
+
+        @Override
+        public boolean equals(Object other) {
+            if (this == other) return true;
+            if (!(other instanceof KeyMapping that)) return false;
+            return base.equals(that.base) && variants.equals(that.variants);
+        }
+
+        @Override
+        public int hashCode() {
+            return 31 * base.hashCode() + variants.hashCode();
+        }
     }
 
     public static final class Snapshot {
@@ -53,18 +135,24 @@ public final class GboardLongPressEmojiSettings {
         public final boolean enabled;
         public final String colorMode;
         public final String hintSize;
+        public final Map<String, KeyMapping> keyMappings;
         public final Map<String, String> mappings;
 
         Snapshot(int revision, boolean enabled, String colorMode, String hintSize,
-                Map<String, String> mappings) {
+                Map<String, KeyMapping> keyMappings) {
             this.revision = revision;
             this.enabled = enabled;
             this.colorMode = colorMode;
             this.hintSize = hintSize;
-            this.mappings = mappings;
+            this.keyMappings = keyMappings;
+            Map<String, String> baseOnly = new LinkedHashMap<String, String>(keyMappings.size());
+            for (Map.Entry<String, KeyMapping> entry : keyMappings.entrySet()) {
+                baseOnly.put(entry.getKey(), entry.getValue().base);
+            }
+            this.mappings = Collections.unmodifiableMap(baseOnly);
         }
 
-        public String emojiForLetter(String singleAsciiLetter) {
+        public KeyMapping mappingForLetter(String singleAsciiLetter) {
             if (!enabled) {
                 return null;
             }
@@ -72,23 +160,37 @@ public final class GboardLongPressEmojiSettings {
             if (key == null) {
                 return null;
             }
-            String emoji = mappings.get(key);
-            return emoji == null || emoji.isEmpty() ? null : emoji;
+            KeyMapping mapping = keyMappings.get(key);
+            return mapping == null || mapping.isEmpty() ? null : mapping;
+        }
+
+        public String emojiForLetter(String singleAsciiLetter) {
+            KeyMapping mapping = mappingForLetter(singleAsciiLetter);
+            return mapping == null ? null : mapping.base;
+        }
+
+        public List<String> emojisForLetter(String singleAsciiLetter) {
+            KeyMapping mapping = mappingForLetter(singleAsciiLetter);
+            return mapping == null ? Collections.emptyList() : mapping.allEmojis();
+        }
+
+        public KeyMapping rawMappingForKey(String key) {
+            String normalized = normalizeSupportedKey(key);
+            if (normalized == null) {
+                return KeyMapping.EMPTY;
+            }
+            KeyMapping mapping = keyMappings.get(normalized);
+            return mapping == null ? KeyMapping.EMPTY : mapping;
         }
 
         public String rawEmojiForKey(String key) {
-            String normalized = normalizeSupportedKey(key);
-            if (normalized == null) {
-                return "";
-            }
-            String emoji = mappings.get(normalized);
-            return emoji == null ? "" : emoji;
+            return rawMappingForKey(key).base;
         }
 
         public int mappedKeyCount() {
             int count = 0;
             for (String key : ALL_KEYS) {
-                String value = mappings.get(key);
+                KeyMapping value = keyMappings.get(key);
                 if (value != null && !value.isEmpty()) {
                     count++;
                 }
@@ -110,13 +212,17 @@ public final class GboardLongPressEmojiSettings {
         return defaultSnapshot(REVISION.get());
     }
 
-    public static String defaultEmojiForKey(String key) {
+    public static KeyMapping defaultMappingForKey(String key) {
         String normalized = normalizeSupportedKey(key);
         if (normalized == null) {
-            return "";
+            return KeyMapping.EMPTY;
         }
-        String value = DEFAULT_MAPPINGS.get(normalized);
-        return value == null ? "" : value;
+        KeyMapping value = DEFAULT_MAPPINGS.get(normalized);
+        return value == null ? KeyMapping.EMPTY : value;
+    }
+
+    public static String defaultEmojiForKey(String key) {
+        return defaultMappingForKey(key).base;
     }
 
     public static int currentRevision() {
@@ -140,26 +246,93 @@ public final class GboardLongPressEmojiSettings {
     }
 
     /**
-     * Normalizes user input to a single Unicode grapheme cluster (preserving multi-codepoint
-     * emojis, variation selectors, skin tones, flags, and ZWJ sequences), or "" if blank.
+     * Normalizes user input to a single Unicode emoji/grapheme cluster (preserving ZWJ sequences
+     * like 🙂‍↕️/😮‍💨/😶‍🌫️/🙅‍♂️, variation selectors, skin tones, and flags), or "" if blank.
      */
     public static String sanitizeEmoji(String raw) {
-        if (raw == null) {
-            return "";
+        List<String> clusters = parseEmojiList(raw);
+        return clusters.isEmpty() ? "" : clusters.get(0);
+    }
+
+    /**
+     * Parses a user-entered string of emojis (either space/comma-separated or adjacent like
+     * "🤪🥺😢") into individual emoji clusters while keeping ZWJ sequences, variation selectors
+     * (U+FE0F), keycap marks (U+20E3), and skin-tone modifiers intact across all Android/ICU versions.
+     */
+    public static List<String> parseEmojiList(String raw) {
+        if (raw == null || raw.isEmpty()) {
+            return Collections.emptyList();
         }
         String trimmed = raw.trim();
         if (trimmed.isEmpty()) {
-            return "";
+            return Collections.emptyList();
         }
+
         BreakIterator iterator = BreakIterator.getCharacterInstance(Locale.ROOT);
         iterator.setText(trimmed);
+        List<String> rawClusters = new ArrayList<String>();
         int start = iterator.first();
-        int end = iterator.next();
-        if (start == BreakIterator.DONE || end == BreakIterator.DONE || end <= start) {
-            return "";
+        for (int end = iterator.next(); end != BreakIterator.DONE; start = end, end = iterator.next()) {
+            rawClusters.add(trimmed.substring(start, end));
         }
-        String firstCluster = trimmed.substring(start, end).trim();
-        return firstCluster.isEmpty() ? "" : firstCluster;
+
+        // Stitch ZWJ/VS16/skin-tone/keycap sequences that older ICU versions may split.
+        List<String> stitched = new ArrayList<String>();
+        for (String cluster : rawClusters) {
+            if (isSeparatorCluster(cluster)) {
+                stitched.add(""); // explicit separator boundary
+                continue;
+            }
+            if (!stitched.isEmpty()) {
+                String prev = stitched.get(stitched.size() - 1);
+                if (!prev.isEmpty() && shouldJoinClusters(prev, cluster)) {
+                    stitched.set(stitched.size() - 1, prev + cluster);
+                    continue;
+                }
+            }
+            stitched.add(cluster);
+        }
+
+        List<String> result = new ArrayList<String>();
+        for (String item : stitched) {
+            String clean = item.trim();
+            if (!clean.isEmpty()) {
+                result.add(clean);
+            }
+        }
+        return result;
+    }
+
+    private static boolean isSeparatorCluster(String cluster) {
+        if (cluster == null || cluster.isEmpty()) {
+            return true;
+        }
+        for (int i = 0; i < cluster.length(); i++) {
+            char c = cluster.charAt(i);
+            if (!Character.isWhitespace(c) && c != ',' && c != ';' && c != '\u3001') {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    private static boolean shouldJoinClusters(String prev, String next) {
+        if (prev.endsWith("\u200D")) {
+            return true;
+        }
+        if (next.startsWith("\u200D")) {
+            return true;
+        }
+        int firstCp = next.codePointAt(0);
+        if (firstCp == 0xFE0F || firstCp == 0xFE0E || firstCp == 0x20E3) {
+            return true;
+        }
+        // Fitzpatrick skin-tone modifiers U+1F3FB..U+1F3FF
+        if (firstCp >= 0x1F3FB && firstCp <= 0x1F3FF) {
+            return true;
+        }
+        // Tag characters for subdivision flags U+E0020..U+E007F
+        return firstCp >= 0xE0020 && firstCp <= 0xE007F;
     }
 
     public static String normalizeColorMode(String value) {
@@ -210,6 +383,21 @@ public final class GboardLongPressEmojiSettings {
     }
 
     public static void setKeyEmoji(Context context, String key, String rawEmoji) {
+        Snapshot current = snapshot(context);
+        List<String> existingVariants = current.rawMappingForKey(key).variants;
+        setKeyMapping(context, key, rawEmoji,
+                rawEmoji == null || rawEmoji.trim().isEmpty()
+                        ? Collections.emptyList()
+                        : existingVariants);
+    }
+
+    public static void setKeyMapping(Context context, String key, String rawBase,
+            String rawVariantsText) {
+        setKeyMapping(context, key, rawBase, parseEmojiList(rawVariantsText));
+    }
+
+    public static void setKeyMapping(Context context, String key, String rawBase,
+            List<String> rawVariants) {
         String normalizedKey = normalizeSupportedKey(key);
         if (normalizedKey == null) {
             return;
@@ -218,8 +406,11 @@ public final class GboardLongPressEmojiSettings {
         if (prefs == null) {
             return;
         }
-        String sanitized = sanitizeEmoji(rawEmoji);
-        prefs.edit().putString(KEY_PREFIX + normalizedKey, sanitized).apply();
+        KeyMapping mapping = new KeyMapping(rawBase, rawVariants);
+        prefs.edit()
+                .putString(KEY_PREFIX + normalizedKey, mapping.base)
+                .putString(VARIANTS_PREFIX + normalizedKey, mapping.formattedVariants())
+                .apply();
         notifyChanged(context);
     }
 
@@ -231,6 +422,7 @@ public final class GboardLongPressEmojiSettings {
         SharedPreferences.Editor editor = prefs.edit();
         for (String key : ALL_KEYS) {
             editor.remove(KEY_PREFIX + key);
+            editor.remove(VARIANTS_PREFIX + key);
         }
         editor.apply();
         notifyChanged(context);
@@ -244,6 +436,7 @@ public final class GboardLongPressEmojiSettings {
         SharedPreferences.Editor editor = prefs.edit();
         for (String key : ALL_KEYS) {
             editor.putString(KEY_PREFIX + key, "");
+            editor.putString(VARIANTS_PREFIX + key, "");
         }
         editor.apply();
         notifyChanged(context);
@@ -264,16 +457,23 @@ public final class GboardLongPressEmojiSettings {
         boolean enabled = prefs.getBoolean(KEY_ENABLED, true);
         String colorMode = normalizeColorMode(prefs.getString(KEY_COLOR_MODE, COLOR_MATERIAL_ACCENT));
         String hintSize = normalizeHintSize(prefs.getString(KEY_HINT_SIZE, SIZE_MEDIUM));
-        Map<String, String> mappings = new LinkedHashMap<String, String>(ALL_KEYS.length);
+        Map<String, KeyMapping> mappings = new LinkedHashMap<String, KeyMapping>(ALL_KEYS.length);
         for (String key : ALL_KEYS) {
-            String prefKey = KEY_PREFIX + key;
-            String value;
-            if (prefs.contains(prefKey)) {
-                value = sanitizeEmoji(prefs.getString(prefKey, ""));
+            KeyMapping def = DEFAULT_MAPPINGS.get(key);
+            String basePrefKey = KEY_PREFIX + key;
+            String variantsPrefKey = VARIANTS_PREFIX + key;
+            String base = prefs.contains(basePrefKey)
+                    ? prefs.getString(basePrefKey, "")
+                    : (def != null ? def.base : "");
+            List<String> variants;
+            if (prefs.contains(variantsPrefKey)) {
+                variants = parseEmojiList(prefs.getString(variantsPrefKey, ""));
+            } else if (prefs.contains(basePrefKey) && (base == null || base.trim().isEmpty())) {
+                variants = Collections.emptyList();
             } else {
-                value = DEFAULT_MAPPINGS.get(key);
+                variants = def != null ? def.variants : Collections.emptyList();
             }
-            mappings.put(key, value == null ? "" : value);
+            mappings.put(key, new KeyMapping(base, variants));
         }
         return new Snapshot(revision, enabled, colorMode, hintSize,
                 Collections.unmodifiableMap(mappings));
@@ -288,24 +488,30 @@ public final class GboardLongPressEmojiSettings {
                 DEFAULT_MAPPINGS);
     }
 
-    private static Map<String, String> buildDefaultMappings() {
-        Map<String, String> map = new LinkedHashMap<String, String>(16);
-        map.put("a", "\uD83D\uDE02");       // 😂
-        map.put("s", "\uD83D\uDE0A");       // 😊
-        map.put("d", "\uD83D\uDE0D");       // 😍
-        map.put("f", "\uD83D\uDD25");       // 🔥
-        map.put("g", "\uD83D\uDC4D");       // 👍
-        map.put("h", "\u2764\uFE0F");       // ❤️
-        map.put("j", "\uD83C\uDF89");       // 🎉
-        map.put("k", "\uD83D\uDC4C");       // 👌
-        map.put("l", "\uD83D\uDE2D");       // 😭
-        map.put("z", "\uD83D\uDE34");       // 😴
-        map.put("x", "\u274C");             // ❌
-        map.put("c", "\uD83D\uDC4F");       // 👏
-        map.put("v", "\u270C\uFE0F");       // ✌️
-        map.put("b", "\uD83D\uDE0E");       // 😎
-        map.put("n", "\uD83D\uDE4F");       // 🙏
-        map.put("m", "\u2728");             // ✨
+    private static KeyMapping mapping(String base, String... variants) {
+        return new KeyMapping(base, Arrays.asList(variants));
+    }
+
+    private static Map<String, KeyMapping> buildDefaultMappings() {
+        Map<String, KeyMapping> map = new LinkedHashMap<String, KeyMapping>(16);
+        // Row 2: A S D F G H J K L
+        map.put("a", mapping("\uD83D\uDE2D", "\uD83E\uDD2A", "\uD83E\uDD7A", "\uD83D\uDE22"));
+        map.put("s", mapping("\uD83E\uDEE1", "\uD83D\uDE0E", "\u270C\uFE0F", "\uD83E\uDD13"));
+        map.put("d", mapping("\uD83D\uDE02", "\uD83E\uDD23", "\uD83D\uDE06", "\uD83D\uDE05"));
+        map.put("f", mapping("\uD83D\uDD25", "\uD83D\uDC4F", "\uD83D\uDE4C", "\uD83D\uDE40"));
+        map.put("g", mapping("\uD83E\uDD40", "\uD83D\uDC94", "\uD83D\uDE14", "\uD83E\uDD27"));
+        map.put("h", mapping("\u2764\uFE0F", "\uD83D\uDC9A", "\uD83D\uDC9B", "\uD83D\uDC95", "\uD83D\uDC97"));
+        map.put("j", mapping("\uD83D\uDE0D", "\uD83D\uDE0A", "\uD83E\uDD70", "\uD83D\uDC4C"));
+        map.put("k", mapping("\uD83D\uDC4D", "\uD83D\uDC4E", "\uD83D\uDE42\u200D\u2195\uFE0F", "\uD83D\uDD95"));
+        map.put("l", mapping("\uD83D\uDC40", "\uD83E\uDD28", "\uD83E\uDD14", "\uD83D\uDE33"));
+        // Row 3: Z X C V B N M
+        map.put("z", mapping("\uD83E\uDD71", "\uD83D\uDE34", "\uD83D\uDE2E\u200D\uD83D\uDCA8"));
+        map.put("x", mapping("\uD83D\uDC8B", "\uD83E\uDEE6", "\uD83D\uDE18"));
+        map.put("c", mapping("\uD83D\uDE0C", "\uD83D\uDE42\u200D\u2195\uFE0F", "\uD83D\uDE42\u200D\u2194\uFE0F", "\uD83E\uDD17"));
+        map.put("v", mapping("\uD83D\uDE43", "\uD83E\uDEE0", "\uD83D\uDE0F", "\uD83E\uDD2B"));
+        map.put("b", mapping("\uD83E\uDEE3", "\uD83D\uDE48", "\uD83E\uDD2D", "\uD83D\uDE36\u200D\uD83C\uDF2B\uFE0F"));
+        map.put("n", mapping("\uD83D\uDE4F", "\uD83D\uDE45\u200D\u2642\uFE0F"));
+        map.put("m", mapping("\uD83D\uDE44", "\uD83D\uDE12", "\uD83D\uDE11", "\uD83D\uDE24"));
         return Collections.unmodifiableMap(map);
     }
 }

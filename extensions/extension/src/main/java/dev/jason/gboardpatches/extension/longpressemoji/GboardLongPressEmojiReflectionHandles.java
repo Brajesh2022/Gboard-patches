@@ -64,8 +64,10 @@ final class GboardLongPressEmojiReflectionHandles {
     private final Object longPressActionType;
     private final Object commitIntention;
 
-    private volatile Object observedTextLongPressTemplate;
-    private volatile int observedPopupLayoutResId;
+    private volatile Object observedMultiTextLongPressTemplate;
+    private volatile Object observedSingleTextLongPressTemplate;
+    private volatile int observedMultiPopupLayoutResId;
+    private volatile int observedAnyPopupLayoutResId;
 
     GboardLongPressEmojiReflectionHandles(ClassLoader classLoader) throws Throwable {
         Class<?> softKeyViewClass = resolve(classLoader, SOFT_KEY_VIEW_CLASS);
@@ -162,11 +164,12 @@ final class GboardLongPressEmojiReflectionHandles {
     }
 
     /**
-     * Captures a genuine stock text LONG_PRESS ActionDef (e.g., from q/w/e/a/s) so keys without
-     * stock accents (d, f, g, h, j, k, v, b, m) clone Gboard's real text popup layout & flags.
+     * Captures genuine stock text LONG_PRESS ActionDef templates (preferring multi-item swipeable
+     * keys like E/A/S/O/U over single-item keys like Q) so accent-less keys (D, F, G, H, J, K, B, M)
+     * and single-icon keys (X, V) get a real swipeable multi-emoji popup bubble.
      */
     void observeTextLongPressTemplate(Object metadata) throws Throwable {
-        if (observedTextLongPressTemplate != null || metadata == null) {
+        if (observedMultiTextLongPressTemplate != null || metadata == null) {
             return;
         }
         Object longPress = findExactAction(metadata, longPressActionType);
@@ -177,8 +180,8 @@ final class GboardLongPressEmojiReflectionHandles {
         if (popupLayout == 0) {
             return;
         }
-        if (observedPopupLayoutResId == 0) {
-            observedPopupLayoutResId = popupLayout;
+        if (observedAnyPopupLayoutResId == 0) {
+            observedAnyPopupLayoutResId = popupLayout;
         }
         Object[] entries = extractEntries(longPress);
         if (entries.length == 0 || entries[0] == null) {
@@ -189,56 +192,94 @@ final class GboardLongPressEmojiReflectionHandles {
         boolean firstIsIcon = icons.length > 0 && icons[0] != 0;
         if (firstPayload instanceof CharSequence && !firstPayload.toString().isBlank()
                 && !firstIsIcon) {
-            observedTextLongPressTemplate = longPress;
-            observedPopupLayoutResId = popupLayout;
+            if (entries.length > 1) {
+                observedMultiTextLongPressTemplate = longPress;
+                observedMultiPopupLayoutResId = popupLayout;
+            } else if (observedSingleTextLongPressTemplate == null) {
+                observedSingleTextLongPressTemplate = longPress;
+            }
         }
     }
 
-    Object prependLongPressEmoji(Context context, Object metadata, String emoji) throws Throwable {
-        if (metadata == null || emoji == null || emoji.isEmpty()) {
+    Object prependLongPressEmojis(Context context, Object metadata, List<String> emojis)
+            throws Throwable {
+        if (metadata == null || emojis == null || emojis.isEmpty()) {
             return null;
         }
+        int prependCount = emojis.size();
         Object existingAction = findExactAction(metadata, longPressActionType);
         Object[] existingEntries = extractEntries(existingAction);
 
-        // Idempotency guard: if index 0 already commits this emoji, keep metadata as-is.
-        if (existingEntries.length > 0 && existingEntries[0] != null) {
-            Object existingFirstPayload = entryPayloadField.get(existingEntries[0]);
-            if (existingFirstPayload instanceof CharSequence
-                    && emoji.equals(existingFirstPayload.toString())) {
+        // Idempotency guard: if entries[0..prependCount-1] already match our emoji list, keep as-is.
+        if (existingEntries.length >= prependCount) {
+            boolean alreadyMatches = true;
+            for (int i = 0; i < prependCount; i++) {
+                if (existingEntries[i] == null) {
+                    alreadyMatches = false;
+                    break;
+                }
+                Object payload = entryPayloadField.get(existingEntries[i]);
+                if (!(payload instanceof CharSequence)
+                        || !emojis.get(i).equals(payload.toString())) {
+                    alreadyMatches = false;
+                    break;
+                }
+            }
+            if (alreadyMatches) {
                 return metadata;
             }
         }
 
         Object actionBuilder = actionBuilderConstructor.newInstance();
-        Object emojiEntry = entryConstructor.newInstance(
-                PLAIN_TEXT_KEYCODE, commitIntention, emoji, Integer.MAX_VALUE);
+        Object[] emojiEntries = new Object[prependCount];
+        for (int i = 0; i < prependCount; i++) {
+            emojiEntries[i] = entryConstructor.newInstance(
+                    PLAIN_TEXT_KEYCODE, commitIntention, emojis.get(i), Integer.MAX_VALUE);
+        }
 
         if (existingAction != null && existingEntries.length > 0) {
             copyActionMethod.invoke(actionBuilder, existingAction);
 
-            int newCount = existingEntries.length + 1;
+            int newCount = prependCount + existingEntries.length;
+            // Upgrade single-item popup layout (e.g. X/V with only a Quick Action icon) to a
+            // swipeable multi-item popup layout when multiple emojis + actions are present.
+            if (existingEntries.length == 1 && newCount > 1) {
+                int multiLayout = resolvePopupLayoutResId(context, true);
+                if (multiLayout != 0) {
+                    actionBuilderPopupLayoutField.setInt(actionBuilder, multiLayout);
+                }
+            }
+
             Object updatedEntries = Array.newInstance(actionEntryClass, newCount);
-            Array.set(updatedEntries, 0, emojiEntry);
-            System.arraycopy(existingEntries, 0, updatedEntries, 1, existingEntries.length);
+            for (int i = 0; i < prependCount; i++) {
+                Array.set(updatedEntries, i, emojiEntries[i]);
+            }
+            System.arraycopy(existingEntries, 0, updatedEntries, prependCount,
+                    existingEntries.length);
             setActionEntriesMethod.invoke(actionBuilder, updatedEntries);
 
             String[] existingLabels = popupLabels(existingAction);
-            String[] updatedLabels = buildPrependedLabels(emoji, existingLabels, existingEntries);
+            String[] updatedLabels = buildPrependedLabels(emojis, existingLabels, existingEntries);
             setPopupLabelsMethod.invoke(actionBuilder, (Object) updatedLabels);
 
             int[] existingIcons = popupIcons(existingAction);
             if (existingIcons.length > 0) {
-                int[] updatedIcons = buildPrependedIcons(existingIcons, existingEntries.length);
+                int[] updatedIcons = buildPrependedIcons(
+                        existingIcons, existingEntries.length, prependCount);
                 actionBuilderIconsField.set(actionBuilder, updatedIcons);
             }
         } else {
-            Object template = observedTextLongPressTemplate;
+            boolean needMulti = prependCount > 1;
+            Object template = needMulti
+                    ? observedMultiTextLongPressTemplate
+                    : (observedMultiTextLongPressTemplate != null
+                            ? observedMultiTextLongPressTemplate
+                            : observedSingleTextLongPressTemplate);
             if (template != null) {
                 copyActionMethod.invoke(actionBuilder, template);
                 actionBuilderTypeField.set(actionBuilder, longPressActionType);
             } else {
-                int resolvedPopupLayout = resolvePopupLayoutResId(context);
+                int resolvedPopupLayout = resolvePopupLayoutResId(context, needMulti);
                 if (resolvedPopupLayout == 0) {
                     return null;
                 }
@@ -246,11 +287,14 @@ final class GboardLongPressEmojiReflectionHandles {
                 actionBuilderPopupLayoutField.setInt(actionBuilder, resolvedPopupLayout);
             }
 
-            Object singleEntry = Array.newInstance(actionEntryClass, 1);
-            Array.set(singleEntry, 0, emojiEntry);
-            setActionEntriesMethod.invoke(actionBuilder, singleEntry);
-            setPopupLabelsMethod.invoke(actionBuilder, (Object) new String[]{emoji});
-            actionBuilderIconsField.set(actionBuilder, new int[]{0});
+            Object updatedEntries = Array.newInstance(actionEntryClass, prependCount);
+            for (int i = 0; i < prependCount; i++) {
+                Array.set(updatedEntries, i, emojiEntries[i]);
+            }
+            setActionEntriesMethod.invoke(actionBuilder, updatedEntries);
+            setPopupLabelsMethod.invoke(actionBuilder,
+                    (Object) emojis.toArray(new String[prependCount]));
+            actionBuilderIconsField.set(actionBuilder, new int[prependCount]);
         }
 
         Object patchedAction = buildActionMethod.invoke(actionBuilder);
@@ -263,14 +307,19 @@ final class GboardLongPressEmojiReflectionHandles {
         return buildMetadataMethod.invoke(metadataBuilder);
     }
 
-    private int resolvePopupLayoutResId(Context context) {
-        int observed = observedPopupLayoutResId;
-        if (observed != 0) {
-            return observed;
+    private int resolvePopupLayoutResId(Context context, boolean preferMulti) {
+        if (preferMulti && observedMultiPopupLayoutResId != 0) {
+            return observedMultiPopupLayoutResId;
         }
-        int resolved = resolveThemeAttrResourceId(context, TEXT_POPUP_LAYOUT_ATTR_ID);
-        if (resolved != 0) {
-            return resolved;
+        int textAttr = resolveThemeAttrResourceId(context, TEXT_POPUP_LAYOUT_ATTR_ID);
+        if (textAttr != 0) {
+            return textAttr;
+        }
+        if (observedMultiPopupLayoutResId != 0) {
+            return observedMultiPopupLayoutResId;
+        }
+        if (observedAnyPopupLayoutResId != 0) {
+            return observedAnyPopupLayoutResId;
         }
         return resolveThemeAttrResourceId(context, SINGLE_POPUP_LAYOUT_ATTR_ID);
     }
@@ -292,11 +341,14 @@ final class GboardLongPressEmojiReflectionHandles {
         }
     }
 
-    static String[] prependLabelsForTest(String emoji, String[] existingLabels,
+    static String[] prependLabelsForTest(List<String> emojis, String[] existingLabels,
             String[] existingPayloads) {
+        int prependCount = emojis == null ? 0 : emojis.size();
         int existingCount = existingPayloads == null ? 0 : existingPayloads.length;
-        String[] result = new String[existingCount + 1];
-        result[0] = emoji;
+        String[] result = new String[prependCount + existingCount];
+        for (int i = 0; i < prependCount; i++) {
+            result[i] = emojis.get(i);
+        }
         for (int i = 0; i < existingCount; i++) {
             String label = null;
             if (existingLabels != null) {
@@ -310,26 +362,25 @@ final class GboardLongPressEmojiReflectionHandles {
                     && i < existingPayloads.length) {
                 label = existingPayloads[i];
             }
-            result[i + 1] = label;
+            result[prependCount + i] = label;
         }
         return result;
     }
 
-    static int[] buildPrependedIcons(int[] existingIcons, int existingCount) {
-        int[] result = new int[existingCount + 1];
-        result[0] = 0;
+    static int[] buildPrependedIcons(int[] existingIcons, int existingCount, int prependCount) {
+        int[] result = new int[prependCount + existingCount];
         if (existingIcons != null && existingIcons.length == 1 && existingCount > 1) {
             for (int i = 0; i < existingCount; i++) {
-                result[i + 1] = existingIcons[0];
+                result[prependCount + i] = existingIcons[0];
             }
         } else if (existingIcons != null) {
             int copyLen = Math.min(existingIcons.length, existingCount);
-            System.arraycopy(existingIcons, 0, result, 1, copyLen);
+            System.arraycopy(existingIcons, 0, result, prependCount, copyLen);
         }
         return result;
     }
 
-    private String[] buildPrependedLabels(String emoji, String[] existingLabels,
+    private String[] buildPrependedLabels(List<String> emojis, String[] existingLabels,
             Object[] existingEntries) throws IllegalAccessException {
         String[] payloads = new String[existingEntries.length];
         for (int i = 0; i < existingEntries.length; i++) {
@@ -341,7 +392,7 @@ final class GboardLongPressEmojiReflectionHandles {
                 }
             }
         }
-        return prependLabelsForTest(emoji, existingLabels, payloads);
+        return prependLabelsForTest(emojis, existingLabels, payloads);
     }
 
     private Object findExactAction(Object metadata, Object actionType) throws Throwable {
