@@ -249,8 +249,9 @@ public final class GboardLongPressEmojiSettings {
         notifyChanged(context);
     }
 
-    public static void refreshRuntime(Context context) {
+    public static boolean refreshRuntime(Context context) {
         notifyChanged(context);
+        return true;
     }
 
     private static void notifyChanged(Context context) {

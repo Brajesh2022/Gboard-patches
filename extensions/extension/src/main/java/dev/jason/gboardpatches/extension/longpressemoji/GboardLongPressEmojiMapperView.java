@@ -249,7 +249,7 @@ final class GboardLongPressEmojiMapperView extends LinearLayout {
         content.addView(scroll, new LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        String dialogTitle = GboardSettingsText.get(
+        String dialogTitle = GboardSettingsText.format(
                 context, R.string.gboard_long_press_emoji_dialog_title, upper);
         new AlertDialog.Builder(context)
                 .setTitle(dialogTitle)
