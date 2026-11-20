@@ -635,6 +635,28 @@ public final class CustomAiWriterTest {
         }
     }
 
+    @Test
+    public void inImeEditTextDetectsOverhangingSelectionHandlesBelowSingleLineBounds() {
+        Context context = RuntimeEnvironment.getApplication();
+        dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText field =
+                new dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText(context, 0xFF34A853);
+        field.setSingleLine(true);
+        field.setPadding(4, 6, 4, 6);
+        field.setText("eloquent synonym search");
+        field.measure(
+                android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY),
+                android.view.View.MeasureSpec.makeMeasureSpec(36, android.view.View.MeasureSpec.EXACTLY));
+        field.layout(0, 0, 400, 36);
+        field.setActiveField(true);
+        field.setSelection(0, 8); // "eloquent"
+
+        android.graphics.RectF bounds = new android.graphics.RectF();
+        assertTrue(field.computeSelectionBoundsInView(bounds));
+        // Overhanging teardrop bulb directly below the text line (even past field height=36) must hit.
+        assertTrue(field.isPointOnSelectionHandle(bounds.right + 4f, bounds.bottom + 10f));
+        assertFalse(field.isPointOnSelectionHandle(390f, 180f));
+    }
+
     private static List<String> extractHighlightSlices(String original, String suggestion) {
         List<CustomAiDiffHighlighter.HighlightRange> ranges =
                 CustomAiDiffHighlighter.computeHighlights(original, suggestion);
