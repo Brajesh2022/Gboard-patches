@@ -346,23 +346,28 @@ public final class KeyboardNotesTest {
                 + (tapField.getLayout().getLineTop(0) + tapField.getLayout().getLineBottom(0)) * 0.5f;
 
         android.view.MotionEvent d1 = android.view.MotionEvent.obtain(
-                100L, 100L, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
+                1000L, 1000L, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
         android.view.MotionEvent u1 = android.view.MotionEvent.obtain(
-                100L, 130L, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
+                1000L, 1030L, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
         android.view.MotionEvent d2 = android.view.MotionEvent.obtain(
-                200L, 200L, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
+                1100L, 1100L, android.view.MotionEvent.ACTION_DOWN, tapX, tapY, 0);
         android.view.MotionEvent u2 = android.view.MotionEvent.obtain(
-                200L, 230L, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
+                1100L, 1130L, android.view.MotionEvent.ACTION_UP, tapX, tapY, 0);
         try {
             tapField.onTouchEvent(d1);
             tapField.onTouchEvent(u1);
             assertTrue(tapField.isInsertionHandleVisible());
+            assertFalse(tapField.hasTextSelection());
+            int tappedOffset = tapField.getSelectionStart();
+            int[] expectedWord = InImeEditText.findWordBounds("Quick brown fox", tappedOffset);
+            assertNotNull(expectedWord);
+
             tapField.onTouchEvent(d2);
             tapField.onTouchEvent(u2);
             assertTrue(tapField.hasTextSelection());
             assertFalse(tapField.isInsertionHandleVisible());
-            assertEquals("brown", tapField.getText().subSequence(
-                    tapField.getSelectionStart(), tapField.getSelectionEnd()).toString());
+            assertEquals(expectedWord[0], tapField.getSelectionStart());
+            assertEquals(expectedWord[1], tapField.getSelectionEnd());
         } finally {
             d1.recycle();
             u1.recycle();

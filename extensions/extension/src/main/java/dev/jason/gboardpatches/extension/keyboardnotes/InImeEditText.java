@@ -350,6 +350,7 @@ public final class InImeEditText extends EditText {
                 mainHandler.removeCallbacks(longPressRunnable);
 
                 boolean isDoubleTapCandidate = length() > 0
+                        && lastTapUpTimeMs > 0L
                         && (event.getEventTime() - lastTapUpTimeMs) <= doubleTapTimeoutMs
                         && Math.hypot(downX - lastTapUpX, downY - lastTapUpY) <= doubleTapSlop;
 
@@ -430,6 +431,7 @@ public final class InImeEditText extends EditText {
                 if (!movedDuringTouch) {
                     long now = event.getEventTime();
                     boolean isDoubleTap = length() > 0
+                            && lastTapUpTimeMs > 0L
                             && (now - lastTapUpTimeMs) <= doubleTapTimeoutMs
                             && Math.hypot(event.getX() - lastTapUpX, event.getY() - lastTapUpY)
                                     <= doubleTapSlop;
@@ -840,8 +842,32 @@ public final class InImeEditText extends EditText {
     }
 
     private int safeOffsetForPosition(float x, float y) {
-        int offset = getOffsetForPosition(x, y);
-        return Math.max(0, Math.min(offset, length()));
+        int len = length();
+        Layout layout = getLayout();
+        if (layout == null || len == 0) {
+            return 0;
+        }
+        try {
+            int offset = getOffsetForPosition(x, y);
+            return Math.max(0, Math.min(offset, len));
+        } catch (RuntimeException ignored) {
+            float localY = Math.max(0f, y - getTotalPaddingTop() + getScrollY());
+            int line = Math.max(0, Math.min(
+                    layout.getLineForVertical((int) localY), layout.getLineCount() - 1));
+            float localX = Math.max(0f, x - getTotalPaddingLeft() + getScrollX());
+            int start = layout.getLineStart(line);
+            int end = Math.min(len, layout.getLineEnd(line));
+            int best = start;
+            float bestDist = Float.MAX_VALUE;
+            for (int i = start; i <= end; i++) {
+                float dist = Math.abs(layout.getPrimaryHorizontal(i) - localX);
+                if (dist < bestDist) {
+                    bestDist = dist;
+                    best = i;
+                }
+            }
+            return Math.max(0, Math.min(best, len));
+        }
     }
 
     private void disallowParentIntercept(boolean disallow) {
