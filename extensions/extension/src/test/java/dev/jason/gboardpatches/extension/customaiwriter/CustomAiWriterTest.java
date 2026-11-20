@@ -290,6 +290,24 @@ public final class CustomAiWriterTest {
     }
 
     @Test
+    public void diffHighlighterGroupsConsecutiveEditsWithContiguityTieBreaker() {
+        // Tie-breaker attaches the repeated "to" to the unchanged suffix "go" so the entire
+        // changed phrase stays grouped as one clean highlight instead of splitting around "to".
+        assertEquals(
+                Collections.singletonList("she wants to try"),
+                extractHighlightSlices(
+                        "he said to go",
+                        "she wants to try to go"));
+
+        // Reused comma sandwiched directly between two changed words is absorbed into one edit.
+        assertEquals(
+                Collections.singletonList("However, we left"),
+                extractHighlightSlices(
+                        "Actually, they stayed home",
+                        "However, we left home"));
+    }
+
+    @Test
     public void diffHighlighterHandlesDevanagariCjkAndEmojis() {
         assertEquals(
                 Collections.singletonList("हूँ।"),
