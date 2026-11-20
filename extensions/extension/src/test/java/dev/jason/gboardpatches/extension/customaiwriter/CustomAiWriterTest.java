@@ -564,6 +564,7 @@ public final class CustomAiWriterTest {
 
     @Test
     public void vocabularyInsertsAndReplacesInsideActiveNotesFieldWithoutTouchingHost() {
+        Context context = RuntimeEnvironment.getApplication();
         android.widget.EditText hostField = new android.widget.EditText(context);
         hostField.setText("Main chat message");
         hostField.setSelection(hostField.length());
