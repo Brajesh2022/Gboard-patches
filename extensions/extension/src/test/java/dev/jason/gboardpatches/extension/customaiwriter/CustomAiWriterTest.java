@@ -637,16 +637,17 @@ public final class CustomAiWriterTest {
 
     @Test
     public void inImeEditTextDetectsOverhangingSelectionHandlesBelowSingleLineBounds() {
-        Context context = RuntimeEnvironment.getApplication();
+        org.robolectric.android.controller.ActivityController<android.app.Activity> activity =
+                org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup();
         dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText field =
-                new dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText(context, 0xFF34A853);
+                new dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText(
+                        activity.get(), 0xFF34A853);
         field.setSingleLine(true);
         field.setPadding(4, 6, 4, 6);
         field.setText("eloquent synonym search");
-        field.measure(
-                android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY),
-                android.view.View.MeasureSpec.makeMeasureSpec(36, android.view.View.MeasureSpec.EXACTLY));
-        field.layout(0, 0, 400, 36);
+        activity.get().setContentView(field,
+                new android.view.ViewGroup.LayoutParams(400, 36));
+        activity.visible();
         field.setActiveField(true);
         field.setSelection(0, 8); // "eloquent"
 
