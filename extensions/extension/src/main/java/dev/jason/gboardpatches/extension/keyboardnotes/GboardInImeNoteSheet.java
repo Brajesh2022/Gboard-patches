@@ -65,6 +65,7 @@ final class GboardInImeNoteSheet {
     private FrameLayout backdrop;
     private FrameLayout sheetContainer;
     private LinearLayout floatingSelectionPill;
+    private InImeMagnifierView magnifierView;
     private InImeEditText titleInput;
     private InImeEditText bodyInput;
     private InImeEditText focusedField;
@@ -327,6 +328,30 @@ final class GboardInImeNoteSheet {
                     ViewGroup.LayoutParams.WRAP_CONTENT, dp(36));
             pillLp.gravity = Gravity.TOP | Gravity.START;
             backdrop.addView(floatingSelectionPill, pillLp);
+
+            magnifierView = new InImeMagnifierView(
+                    context, palette.panelSurface, palette.hairlineStroke);
+            backdrop.addView(magnifierView, magnifierView.createOverlayLayoutParams());
+
+            InImeEditText.MagnifierListener magnifierListener =
+                    new InImeEditText.MagnifierListener() {
+                        @Override
+                        public void onMagnifierMove(
+                                InImeEditText field, float sourceX, float sourceY) {
+                            if (magnifierView != null && backdrop != null) {
+                                magnifierView.showAt(backdrop, field, sourceX, sourceY);
+                            }
+                        }
+
+                        @Override
+                        public void onMagnifierHide() {
+                            if (magnifierView != null) {
+                                magnifierView.hide();
+                            }
+                        }
+                    };
+            titleInput.setMagnifierListener(magnifierListener);
+            bodyInput.setMagnifierListener(magnifierListener);
 
             popup = new PopupWindow(backdrop, popupWidthPx, lastPopupHeightPx, false);
             popup.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));

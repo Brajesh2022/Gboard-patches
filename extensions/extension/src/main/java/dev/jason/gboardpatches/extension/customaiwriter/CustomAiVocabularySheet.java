@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import dev.jason.gboardpatches.extension.keyboardnotes.GboardKeyboardNotesRuntime;
 import dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText;
+import dev.jason.gboardpatches.extension.keyboardnotes.InImeMagnifierView;
 import dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter;
 
 /**
@@ -79,6 +80,7 @@ final class CustomAiVocabularySheet {
 
     private PopupWindow popup;
     private FrameLayout sheetContainer;
+    private InImeMagnifierView magnifierView;
     private InImeEditText searchInput;
     private ImageView clearButton;
     private FrameLayout submitContainer;
@@ -327,6 +329,25 @@ final class CustomAiVocabularySheet {
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             sheetLp.gravity = Gravity.BOTTOM;
             backdrop.addView(sheetContainer, sheetLp);
+
+            magnifierView = new InImeMagnifierView(
+                    context, palette.chipSurface, palette.hairlineStroke);
+            backdrop.addView(magnifierView, magnifierView.createOverlayLayoutParams());
+            searchInput.setMagnifierListener(new InImeEditText.MagnifierListener() {
+                @Override
+                public void onMagnifierMove(InImeEditText field, float sourceX, float sourceY) {
+                    if (magnifierView != null) {
+                        magnifierView.showAt(backdrop, field, sourceX, sourceY);
+                    }
+                }
+
+                @Override
+                public void onMagnifierHide() {
+                    if (magnifierView != null) {
+                        magnifierView.hide();
+                    }
+                }
+            });
 
             searchInput.setCursorListener(new InImeEditText.CursorListener() {
                 @Override

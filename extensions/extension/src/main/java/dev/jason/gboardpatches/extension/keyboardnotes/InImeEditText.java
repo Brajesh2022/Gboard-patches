@@ -32,6 +32,12 @@ public final class InImeEditText extends EditText {
         void onCursorOrTextChanged(InImeEditText field, int selStart, int selEnd);
     }
 
+    public interface MagnifierListener {
+        void onMagnifierMove(InImeEditText field, float sourceX, float sourceY);
+
+        void onMagnifierHide();
+    }
+
     private static final long BLINK_INTERVAL_MS = 530L;
     private static final long INSERTION_HANDLE_TIMEOUT_MS = 4_000L;
     private static final int DRAG_NONE = 0;
@@ -62,7 +68,9 @@ public final class InImeEditText extends EditText {
     private boolean activeField;
     private boolean caretVisible = true;
     private boolean insertionHandleVisible;
+    private boolean drawingForMagnifier;
     private CursorListener cursorListener;
+    private MagnifierListener magnifierListener;
     private float downX;
     private float downY;
     private boolean movedDuringTouch;
@@ -132,6 +140,26 @@ public final class InImeEditText extends EditText {
         this.cursorListener = listener;
     }
 
+    public void setMagnifierListener(MagnifierListener listener) {
+        this.magnifierListener = listener;
+    }
+
+    /** Renders text, selection highlight, and caret stem without handles into a zoomed Canvas. */
+    public void drawForMagnifier(Canvas canvas) {
+        if (canvas == null) {
+            return;
+        }
+        drawingForMagnifier = true;
+        int save = canvas.save();
+        try {
+            canvas.translate(-getScrollX(), -getScrollY());
+            onDraw(canvas);
+        } finally {
+            canvas.restoreToCount(save);
+            drawingForMagnifier = false;
+        }
+    }
+
     public void setActiveField(boolean active) {
         if (this.activeField == active) {
             if (active) {
@@ -150,6 +178,7 @@ public final class InImeEditText extends EditText {
         } else {
             caretVisible = false;
             insertionHandleVisible = false;
+            hideMagnifier();
             collapseSelectionToEnd();
         }
         invalidate();
@@ -281,6 +310,7 @@ public final class InImeEditText extends EditText {
         mainHandler.removeCallbacks(blinkRunnable);
         mainHandler.removeCallbacks(longPressRunnable);
         mainHandler.removeCallbacks(hideInsertionHandleRunnable);
+        hideMagnifier();
         super.onDetachedFromWindow();
     }
 
@@ -333,6 +363,13 @@ public final class InImeEditText extends EditText {
                     if (cursorListener != null) {
                         cursorListener.onFieldTapped(this);
                     }
+                    if (hitHandle == DRAG_CURSOR_HANDLE) {
+                        updateMagnifierForOffset(Math.max(0, getSelectionEnd()), false);
+                    } else if (hitHandle == DRAG_START_HANDLE) {
+                        updateMagnifierForOffset(dragAnchorStart, false);
+                    } else if (hitHandle == DRAG_END_HANDLE) {
+                        updateMagnifierForOffset(dragAnchorEnd, true);
+                    }
                     notifyCursorChanged();
                     return true;
                 }
@@ -368,6 +405,7 @@ public final class InImeEditText extends EditText {
                     boolean wasCursorHandle = dragMode == DRAG_CURSOR_HANDLE;
                     dragMode = DRAG_NONE;
                     disallowParentIntercept(false);
+                    hideMagnifier();
                     if (wasCursorHandle) {
                         showInsertionHandle();
                     }
@@ -412,6 +450,7 @@ public final class InImeEditText extends EditText {
                     boolean wasCursorHandle = dragMode == DRAG_CURSOR_HANDLE;
                     dragMode = DRAG_NONE;
                     disallowParentIntercept(false);
+                    hideMagnifier();
                     if (wasCursorHandle) {
                         showInsertionHandle();
                     }
@@ -458,7 +497,9 @@ public final class InImeEditText extends EditText {
         if (bottom <= top) {
             bottom = top + getTextSize();
         }
-        boolean showSolidCaret = dragMode == DRAG_CURSOR_HANDLE || insertionHandleVisible;
+        boolean showSolidCaret = drawingForMagnifier
+                || dragMode == DRAG_CURSOR_HANDLE
+                || insertionHandleVisible;
         if (caretVisible || showSolidCaret) {
             float left = Math.max(getTotalPaddingLeft(), anchorX);
             canvas.drawRoundRect(
@@ -470,7 +511,7 @@ public final class InImeEditText extends EditText {
                     caretWidthPx * 0.5f,
                     caretPaint);
         }
-        if (insertionHandleVisible && len > 0) {
+        if (!drawingForMagnifier && insertionHandleVisible && len > 0) {
             drawInsertionHandle(canvas, anchorX, bottom + 2f);
         }
     }
@@ -517,6 +558,7 @@ public final class InImeEditText extends EditText {
         int offset = safeOffsetForPosition(x, y - handleDragLiftPx);
         Selection.setSelection(text, offset);
         invalidate();
+        updateMagnifierForOffset(offset, false);
     }
 
     private void updateHandleDrag(float x, float y) {
@@ -525,26 +567,41 @@ public final class InImeEditText extends EditText {
             return;
         }
         int offset = safeOffsetForPosition(x, y - handleDragLiftPx);
+        int focusOffset = offset;
+        boolean focusIsEnd = (dragMode == DRAG_END_HANDLE);
         if (dragMode == DRAG_START_HANDLE) {
             int fixedEnd = dragAnchorEnd;
             if (offset < fixedEnd) {
                 Selection.setSelection(text, offset, fixedEnd);
+                focusOffset = offset;
+                focusIsEnd = false;
             } else if (offset > fixedEnd) {
                 Selection.setSelection(text, fixedEnd, offset);
+                focusOffset = offset;
+                focusIsEnd = true;
             } else if (fixedEnd > 0) {
                 Selection.setSelection(text, fixedEnd - 1, fixedEnd);
+                focusOffset = fixedEnd - 1;
+                focusIsEnd = false;
             }
         } else if (dragMode == DRAG_END_HANDLE) {
             int fixedStart = dragAnchorStart;
             if (offset > fixedStart) {
                 Selection.setSelection(text, fixedStart, offset);
+                focusOffset = offset;
+                focusIsEnd = true;
             } else if (offset < fixedStart) {
                 Selection.setSelection(text, offset, fixedStart);
+                focusOffset = offset;
+                focusIsEnd = false;
             } else if (fixedStart < text.length()) {
                 Selection.setSelection(text, fixedStart, fixedStart + 1);
+                focusOffset = fixedStart + 1;
+                focusIsEnd = true;
             }
         }
         invalidate();
+        updateMagnifierForOffset(focusOffset, focusIsEnd);
     }
 
     private void updateLongPressExtend(float x, float y) {
@@ -556,14 +613,21 @@ public final class InImeEditText extends EditText {
         int[] hovered = findWordBounds(text, offset);
         int newStart = dragAnchorStart;
         int newEnd = dragAnchorEnd;
+        int focusOffset = offset;
+        boolean focusIsEnd = true;
         if (offset < dragAnchorStart) {
             newStart = hovered != null ? Math.min(hovered[0], dragAnchorStart) : offset;
+            focusOffset = newStart;
+            focusIsEnd = false;
         } else if (offset > dragAnchorEnd) {
             newEnd = hovered != null ? Math.max(hovered[1], dragAnchorEnd) : offset;
+            focusOffset = newEnd;
+            focusIsEnd = true;
         }
         if (newStart < newEnd) {
             Selection.setSelection(text, newStart, newEnd);
             invalidate();
+            updateMagnifierForOffset(focusOffset, focusIsEnd);
         }
     }
 
@@ -694,6 +758,9 @@ public final class InImeEditText extends EditText {
         float stemHalf = caretWidthPx * 0.5f;
         canvas.drawRect(anchorX - stemHalf, lineTop, anchorX + stemHalf, lineBottom + 1f,
                 handlePaint);
+        if (drawingForMagnifier) {
+            return;
+        }
 
         // Material 3 teardrop bulb anchored right at (anchorX, lineBottom).
         float r = handleRadiusPx;
@@ -740,6 +807,34 @@ public final class InImeEditText extends EditText {
     private void notifyCursorChanged() {
         if (cursorListener != null) {
             cursorListener.onCursorOrTextChanged(this, getSelectionStart(), getSelectionEnd());
+        }
+    }
+
+    private void updateMagnifierForOffset(int rawOffset, boolean isEndEdge) {
+        if (magnifierListener == null) {
+            return;
+        }
+        Layout layout = getLayout();
+        int len = length();
+        if (layout == null || len == 0) {
+            return;
+        }
+        int clamped = Math.max(0, Math.min(rawOffset, len));
+        int line = (isEndEdge && clamped > 0)
+                ? layout.getLineForOffset(clamped - 1)
+                : layout.getLineForOffset(clamped);
+        float srcX = computeOffsetX(layout, line, clamped, isEndEdge);
+        float spacingBottom = (line < layout.getLineCount() - 1) ? layout.getSpacingAdd() : 0f;
+        float lineTop = getTotalPaddingTop() + layout.getLineTop(line) - getScrollY();
+        float lineBottom = getTotalPaddingTop() + layout.getLineBottom(line) - spacingBottom
+                - getScrollY();
+        float srcY = (lineTop + lineBottom) * 0.5f;
+        magnifierListener.onMagnifierMove(this, srcX, srcY);
+    }
+
+    private void hideMagnifier() {
+        if (magnifierListener != null) {
+            magnifierListener.onMagnifierHide();
         }
     }
 

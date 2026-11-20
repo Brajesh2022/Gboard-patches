@@ -312,6 +312,13 @@ public final class KeyboardNotesTest {
         assertTrue(field.isInsertionHandleVisible());
         field.setSelection(0, 5);
         assertFalse(field.isInsertionHandleVisible());
+
+        // Magnifier view initializes hidden and hides safely when detached.
+        InImeMagnifierView magnifier = new InImeMagnifierView(
+                RuntimeEnvironment.getApplication(), 0xFF282A2E, 0x24FFFFFF);
+        assertEquals(android.view.View.GONE, magnifier.getVisibility());
+        magnifier.hide();
+        assertEquals(android.view.View.GONE, magnifier.getVisibility());
     }
 
     @Test
