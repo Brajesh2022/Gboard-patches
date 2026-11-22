@@ -21,6 +21,28 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
                 int candidatesStart, int candidatesEnd);
     }
 
+    /** Immutable snapshot of an active in-IME editor route so nested sheets can restore it. */
+    public static final class ActiveFieldState {
+        public final InImeEditText field;
+        public final InputConnection inputConnection;
+        public final EditorInfo editorInfo;
+        final Runnable onNextFieldAction;
+        final SelectionSyncCallback selectionSyncCallback;
+
+        ActiveFieldState(
+                InImeEditText field,
+                InputConnection inputConnection,
+                EditorInfo editorInfo,
+                Runnable onNextFieldAction,
+                SelectionSyncCallback selectionSyncCallback) {
+            this.field = field;
+            this.inputConnection = inputConnection;
+            this.editorInfo = editorInfo;
+            this.onNextFieldAction = onNextFieldAction;
+            this.selectionSyncCallback = selectionSyncCallback;
+        }
+    }
+
     private static final Object LOCK = new Object();
     private static final WeakHashMap<InputConnection, NotesInputConnectionRouter> ROUTER_BY_HOST =
             new WeakHashMap<InputConnection, NotesInputConnectionRouter>();
@@ -88,6 +110,78 @@ public final class NotesInputConnectionRouter extends InputConnectionWrapper {
         synchronized (LOCK) {
             return activeEditorInfo;
         }
+    }
+
+    public static InputConnection activeFieldInputConnection() {
+        synchronized (LOCK) {
+            return activeFieldIc;
+        }
+    }
+
+    public static ActiveFieldState snapshotActiveField() {
+        synchronized (LOCK) {
+            if (activeField == null || activeFieldIc == null) {
+                return null;
+            }
+            return new ActiveFieldState(
+                    activeField,
+                    activeFieldIc,
+                    activeEditorInfo,
+                    onNextFieldAction,
+                    selectionSyncCallback);
+        }
+    }
+
+    public static boolean restoreActiveField(ActiveFieldState state) {
+        return restoreActiveField(state, true);
+    }
+
+    public static boolean restoreActiveField(ActiveFieldState state, boolean requireAttached) {
+        if (state == null || state.field == null || state.inputConnection == null
+                || (requireAttached && !state.field.isAttachedToWindow())) {
+            clearEditorField();
+            return false;
+        }
+        InputConnection outgoingIc;
+        int selStart = Math.max(0, state.field.getSelectionStart());
+        int selEnd = Math.max(0, state.field.getSelectionEnd());
+        synchronized (LOCK) {
+            outgoingIc = activeFieldIc;
+            activeField = state.field;
+            activeFieldIc = state.inputConnection;
+            activeEditorInfo = state.editorInfo;
+            onNextFieldAction = state.onNextFieldAction;
+            selectionSyncCallback = state.selectionSyncCallback;
+            lastSyncedSelStart = selStart;
+            lastSyncedSelEnd = selEnd;
+            for (NotesInputConnectionRouter router : ROUTER_BY_HOST.values()) {
+                if (router != null) {
+                    router.setTarget(state.inputConnection);
+                }
+            }
+        }
+        if (outgoingIc != null && outgoingIc != state.inputConnection) {
+            try {
+                outgoingIc.finishComposingText();
+            } catch (Throwable ignored) {
+                // Best-effort cleanup.
+            }
+        }
+        try {
+            state.field.setActiveField(true);
+        } catch (Throwable ignored) {
+            // Best-effort cursor activation.
+        }
+        if (state.selectionSyncCallback != null) {
+            Editable editable = state.field.getText();
+            int compStart = editable != null
+                    ? BaseInputConnection.getComposingSpanStart(editable) : -1;
+            int compEnd = editable != null
+                    ? BaseInputConnection.getComposingSpanEnd(editable) : -1;
+            state.selectionSyncCallback.onSelectionChanged(
+                    0, 0, selStart, selEnd, compStart, compEnd);
+        }
+        return true;
     }
 
     public static EditorInfo attachEditorField(InImeEditText field, Runnable onNextField,

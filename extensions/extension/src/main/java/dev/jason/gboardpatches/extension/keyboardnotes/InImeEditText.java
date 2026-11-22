@@ -73,7 +73,9 @@ public final class InImeEditText extends EditText {
     private MagnifierListener magnifierListener;
     private float downX;
     private float downY;
+    private float lastTouchX;
     private boolean movedDuringTouch;
+    private boolean horizontalPanning;
     private int dragMode = DRAG_NONE;
     private int dragAnchorStart;
     private int dragAnchorEnd;
@@ -224,6 +226,15 @@ public final class InImeEditText extends EditText {
     }
 
     /**
+     * Returns {@code true} when {@code (localX, localY)} (in this view's local coordinates,
+     * including regions slightly below the bottom edge where teardrop handles overhang) hits an
+     * active selection or insertion handle.
+     */
+    public boolean isPointOnSelectionHandle(float localX, float localY) {
+        return hitTestSelectionHandle(localX, localY) != DRAG_NONE;
+    }
+
+    /**
      * Populates {@code out} with the visual bounds of the active selection in this view's local
      * coordinate space (accounting for padding and internal scroll). Returns {@code false} if no
      * selection or layout is available.
@@ -346,7 +357,9 @@ public final class InImeEditText extends EditText {
             case MotionEvent.ACTION_DOWN: {
                 downX = event.getX();
                 downY = event.getY();
+                lastTouchX = downX;
                 movedDuringTouch = false;
+                horizontalPanning = false;
                 mainHandler.removeCallbacks(longPressRunnable);
 
                 boolean isDoubleTapCandidate = length() > 0
@@ -408,14 +421,34 @@ public final class InImeEditText extends EditText {
                     updateLongPressExtend(event.getX(), event.getY());
                     return true;
                 }
+                if (horizontalPanning) {
+                    float dx = lastTouchX - event.getX();
+                    lastTouchX = event.getX();
+                    panSingleLineHorizontally(dx);
+                    return true;
+                }
                 if (Math.hypot(event.getX() - downX, event.getY() - downY) > touchSlop) {
                     movedDuringTouch = true;
                     mainHandler.removeCallbacks(longPressRunnable);
+                    if (canPanSingleLineHorizontally()
+                            && Math.abs(event.getX() - downX) >= Math.abs(event.getY() - downY)) {
+                        horizontalPanning = true;
+                        disallowParentIntercept(true);
+                        float dx = lastTouchX - event.getX();
+                        lastTouchX = event.getX();
+                        panSingleLineHorizontally(dx);
+                        return true;
+                    }
                 }
                 return !movedDuringTouch;
             }
             case MotionEvent.ACTION_UP: {
                 mainHandler.removeCallbacks(longPressRunnable);
+                if (horizontalPanning) {
+                    horizontalPanning = false;
+                    disallowParentIntercept(false);
+                    return true;
+                }
                 if (dragMode != DRAG_NONE) {
                     boolean wasCursorHandle = dragMode == DRAG_CURSOR_HANDLE;
                     dragMode = DRAG_NONE;
@@ -462,6 +495,10 @@ public final class InImeEditText extends EditText {
             }
             case MotionEvent.ACTION_CANCEL: {
                 mainHandler.removeCallbacks(longPressRunnable);
+                if (horizontalPanning) {
+                    horizontalPanning = false;
+                    disallowParentIntercept(false);
+                }
                 if (dragMode != DRAG_NONE) {
                     boolean wasCursorHandle = dragMode == DRAG_CURSOR_HANDLE;
                     dragMode = DRAG_NONE;
@@ -573,6 +610,7 @@ public final class InImeEditText extends EditText {
         }
         int offset = safeOffsetForPosition(x - dragTouchOffsetX, y - dragTouchOffsetY);
         Selection.setSelection(text, offset);
+        bringPointIntoView(offset);
         invalidate();
         updateMagnifierForOffset(offset, false);
     }
@@ -616,6 +654,7 @@ public final class InImeEditText extends EditText {
                 focusIsEnd = true;
             }
         }
+        bringPointIntoView(focusOffset);
         invalidate();
         updateMagnifierForOffset(focusOffset, focusIsEnd);
     }
@@ -642,8 +681,36 @@ public final class InImeEditText extends EditText {
         }
         if (newStart < newEnd) {
             Selection.setSelection(text, newStart, newEnd);
+            bringPointIntoView(focusOffset);
             invalidate();
             updateMagnifierForOffset(focusOffset, focusIsEnd);
+        }
+    }
+
+    private boolean canPanSingleLineHorizontally() {
+        Layout layout = getLayout();
+        if (layout == null || layout.getLineCount() != 1) {
+            return false;
+        }
+        int available = getWidth() - getCompoundPaddingLeft() - getCompoundPaddingRight();
+        return available > 0 && layout.getLineWidth(0) > available + 2f;
+    }
+
+    private void panSingleLineHorizontally(float deltaX) {
+        Layout layout = getLayout();
+        if (layout == null || layout.getLineCount() != 1) {
+            return;
+        }
+        int available = getWidth() - getCompoundPaddingLeft() - getCompoundPaddingRight();
+        int maxScroll = Math.max(0, Math.round(layout.getLineWidth(0)) - available + Math.round(caretWidthPx * 2f));
+        if (maxScroll <= 0) {
+            return;
+        }
+        int target = Math.max(0, Math.min(maxScroll, getScrollX() + Math.round(deltaX)));
+        if (target != getScrollX()) {
+            scrollTo(target, getScrollY());
+            invalidate();
+            notifyCursorChanged();
         }
     }
 

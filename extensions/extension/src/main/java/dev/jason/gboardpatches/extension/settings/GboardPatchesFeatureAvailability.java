@@ -53,6 +53,8 @@ public final class GboardPatchesFeatureAvailability {
             "dev.jason.gboardpatches.feature.developer_options";
     public static final String FEATURE_BACKUP_RESTORE =
             "dev.jason.gboardpatches.feature.backup_restore";
+    public static final String FEATURE_BBOARD_BRANDING =
+            "dev.jason.gboardpatches.feature.bboard_branding";
     public static final String FEATURE_LONG_PRESS_QUICK_ACTIONS =
             "dev.jason.gboardpatches.feature.long_press_quick_actions";
     public static final String FEATURE_ADVANCED_VOICE_TYPING =

@@ -12,6 +12,7 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
@@ -28,6 +29,7 @@ import android.text.TextWatcher;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.HapticFeedbackConstants;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
@@ -81,9 +83,12 @@ final class CustomAiVocabularySheet {
     private final AtomicLong searchSeq = new AtomicLong(0L);
 
     private PopupWindow popup;
+    private FrameLayout backdrop;
     private FrameLayout sheetContainer;
+    private LinearLayout floatingSelectionPill;
     private InImeMagnifierView magnifierView;
     private InImeEditText searchInput;
+    private final RectF tempSelRect = new RectF();
     private ImageView clearButton;
     private FrameLayout submitContainer;
     private ImageView submitIcon;
@@ -93,6 +98,7 @@ final class CustomAiVocabularySheet {
 
     private EditorInfo savedHostEditorInfo;
     private InputConnection savedHostInputConnection;
+    private NotesInputConnectionRouter.ActiveFieldState savedPreviousField;
     private CustomAiEditorBridge.VocabularySelectionCapture initialSelectionCapture;
     private boolean switchedKeyboardMode;
     private boolean finished;
@@ -153,14 +159,26 @@ final class CustomAiVocabularySheet {
     @SuppressLint("SetTextI18n")
     private boolean open() {
         try {
-            // Capture host app's EditorInfo, InputConnection, and active selection BEFORE routing,
-            // and collapse the host selection immediately so the host Cut/Copy/Paste popup closes.
+            // Capture the active input target BEFORE routing switches to the Vocabulary search bar.
+            // If an in-IME editor (such as Keyboard Notes) is currently active, target it directly
+            // and restore it on close instead of unwrapping down to the underlying host app.
             try {
-                savedHostEditorInfo = ime.getCurrentInputEditorInfo();
-                savedHostInputConnection =
-                        NotesInputConnectionRouter.unwrapHost(ime.getCurrentInputConnection());
-                initialSelectionCapture = CustomAiEditorBridge.captureAndClearSelection(
-                        savedHostInputConnection, savedHostEditorInfo);
+                savedPreviousField = NotesInputConnectionRouter.snapshotActiveField();
+                if (savedPreviousField != null) {
+                    savedHostEditorInfo = savedPreviousField.editorInfo;
+                    savedHostInputConnection = savedPreviousField.inputConnection;
+                    savedPreviousField.field.setActiveField(false);
+                    initialSelectionCapture = CustomAiEditorBridge.captureAndClearSelection(
+                            savedPreviousField.inputConnection,
+                            savedPreviousField.editorInfo,
+                            false);
+                } else {
+                    savedHostEditorInfo = ime.getCurrentInputEditorInfo();
+                    savedHostInputConnection =
+                            NotesInputConnectionRouter.unwrapHost(ime.getCurrentInputConnection());
+                    initialSelectionCapture = CustomAiEditorBridge.captureAndClearSelection(
+                            savedHostInputConnection, savedHostEditorInfo);
+                }
             } catch (Throwable ignored) {
                 // Best effort selection capture.
             }
@@ -178,13 +196,17 @@ final class CustomAiVocabularySheet {
 
             // Backdrop occupies ONLY y=0..gboardTop with outsideTouchable=false so Gboard below
             // stays 100% untouched. Tapping the dimmed space above closes the sheet.
-            FrameLayout backdrop = new FrameLayout(context);
+            backdrop = new FrameLayout(context);
+            backdrop.setClipChildren(false);
+            backdrop.setClipToPadding(false);
             backdrop.setBackgroundColor(withAlpha(Color.BLACK, palette.dark ? 0x52 : 0x38));
             backdrop.setPadding(0, topSafeInset, 0, 0);
             backdrop.setClickable(true);
             backdrop.setOnClickListener(v -> closeByUser());
 
-            sheetContainer = new FrameLayout(context);
+            sheetContainer = new HandleForwardingFrameLayout(context);
+            sheetContainer.setClipChildren(false);
+            sheetContainer.setClipToPadding(false);
             sheetContainer.setBackground(topRoundedStroke(
                     palette.containerSurface, palette.hairlineStroke, dp(22), dp(1)));
             sheetContainer.setElevation(dp(8));
@@ -193,16 +215,23 @@ final class CustomAiVocabularySheet {
 
             LinearLayout content = new LinearLayout(context);
             content.setOrientation(LinearLayout.VERTICAL);
-            content.setPadding(dp(10), dp(8), dp(8), dp(8));
+            content.setClipChildren(false);
+            content.setClipToPadding(false);
+            content.setPadding(dp(10), dp(8), dp(8), dp(14));
 
             // Compact Material 3 search bar row: [Search Pill (icon + input + clear + go)] [Close]
             LinearLayout topRow = new LinearLayout(context);
             topRow.setOrientation(LinearLayout.HORIZONTAL);
             topRow.setGravity(Gravity.CENTER_VERTICAL);
+            topRow.setClipChildren(false);
+            topRow.setClipToPadding(false);
+            topRow.setTranslationZ(dp(2));
 
             LinearLayout searchPill = new LinearLayout(context);
             searchPill.setOrientation(LinearLayout.HORIZONTAL);
             searchPill.setGravity(Gravity.CENTER_VERTICAL);
+            searchPill.setClipChildren(false);
+            searchPill.setClipToPadding(false);
             searchPill.setBackground(roundedStroke(
                     palette.chipSurface, palette.hairlineStroke, dp(22), dp(1)));
             searchPill.setPadding(dp(10), dp(2), dp(4), dp(2));
@@ -335,6 +364,13 @@ final class CustomAiVocabularySheet {
             sheetLp.gravity = Gravity.BOTTOM;
             backdrop.addView(sheetContainer, sheetLp);
 
+            floatingSelectionPill = buildSelectionActionBar();
+            floatingSelectionPill.setVisibility(View.GONE);
+            FrameLayout.LayoutParams pillLp = new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            pillLp.gravity = Gravity.TOP | Gravity.START;
+            backdrop.addView(floatingSelectionPill, pillLp);
+
             magnifierView = new InImeMagnifierView(
                     context, palette.chipSurface, palette.hairlineStroke);
             backdrop.addView(magnifierView, magnifierView.createOverlayLayoutParams());
@@ -363,6 +399,7 @@ final class CustomAiVocabularySheet {
                 @Override
                 public void onCursorOrTextChanged(InImeEditText field, int selStart, int selEnd) {
                     NotesInputConnectionRouter.notifyFieldCursorMoved(field, selStart, selEnd);
+                    updateSelectionActionBar();
                 }
             });
             searchInput.addTextChangedListener(new TextWatcher() {
@@ -435,6 +472,7 @@ final class CustomAiVocabularySheet {
             return null;
         }
         searchInput.setActiveField(true);
+        updateSelectionActionBar();
         return NotesInputConnectionRouter.attachEditorField(
                 searchInput,
                 this::triggerSearch,
@@ -707,17 +745,276 @@ final class CustomAiVocabularySheet {
     }
 
     private void copyWord(String word) {
-        if (word == null || word.isEmpty()) {
+        if (copyPlainTextToClipboard(word)) {
+            showInlineToast("Copied");
+        }
+    }
+
+    @SuppressLint("SetTextI18n")
+    private LinearLayout buildSelectionActionBar() {
+        LinearLayout bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackground(roundedStroke(
+                palette.chipSurface, palette.hairlineStroke, dp(18), dp(1)));
+        bar.setElevation(dp(8));
+        bar.setPadding(dp(4), dp(2), dp(4), dp(2));
+        bar.setClickable(true);
+
+        bar.addView(buildSelectionChip("Cut", this::cutSelectedSearchText));
+        bar.addView(buildSelectionChip("Copy", this::copySelectedSearchText));
+        bar.addView(buildSelectionChip("Paste", this::pasteClipboardIntoSearch));
+        bar.addView(buildSelectionChip("Select all", this::selectAllInSearch));
+        return bar;
+    }
+
+    private TextView buildSelectionChip(String label, Runnable action) {
+        TextView chip = new TextView(context);
+        chip.setText(label);
+        chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f);
+        chip.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        chip.setTextColor(palette.primaryText);
+        chip.setGravity(Gravity.CENTER);
+        chip.setSingleLine(true);
+        chip.setPadding(dp(11), 0, dp(11), 0);
+        chip.setBackground(rippleRounded(0x00000000, palette.ripple, dp(14)));
+        chip.setClickable(true);
+        chip.setFocusable(true);
+        chip.setOnClickListener(v -> {
+            if (action != null) {
+                action.run();
+            }
+        });
+        chip.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)));
+        return chip;
+    }
+
+    private void updateSelectionActionBar() {
+        if (floatingSelectionPill == null || backdrop == null || searchInput == null) {
             return;
+        }
+        if (!searchInput.hasTextSelection() || searchInput.isDraggingSelection()
+                || !searchInput.computeSelectionBoundsInView(tempSelRect)) {
+            floatingSelectionPill.setVisibility(View.GONE);
+            return;
+        }
+        int backdropWidth = backdrop.getWidth();
+        int backdropHeight = backdrop.getHeight();
+        if (backdropWidth <= 0 || backdropHeight <= 0) {
+            backdrop.post(this::updateSelectionActionBar);
+            return;
+        }
+
+        int[] fieldLoc = new int[2];
+        int[] backdropLoc = new int[2];
+        searchInput.getLocationInWindow(fieldLoc);
+        backdrop.getLocationInWindow(backdropLoc);
+        float relX = fieldLoc[0] - backdropLoc[0];
+        float relY = fieldLoc[1] - backdropLoc[1];
+
+        float selLeft = relX + tempSelRect.left;
+        float selTop = relY + tempSelRect.top;
+        float selRight = relX + tempSelRect.right;
+        float selBottom = relY + tempSelRect.bottom;
+
+        floatingSelectionPill.measure(
+                View.MeasureSpec.makeMeasureSpec(backdropWidth - dp(16), View.MeasureSpec.AT_MOST),
+                View.MeasureSpec.makeMeasureSpec(dp(36), View.MeasureSpec.EXACTLY));
+        int pillW = floatingSelectionPill.getMeasuredWidth();
+        int pillH = floatingSelectionPill.getMeasuredHeight();
+        if (pillW <= 0 || pillH <= 0) {
+            return;
+        }
+
+        float centerX = (selLeft + selRight) * 0.5f;
+        int minX = dp(8);
+        int maxX = Math.max(minX, backdropWidth - pillW - dp(8));
+        int targetX = Math.max(minX, Math.min(maxX, Math.round(centerX - pillW * 0.5f)));
+
+        int topPadding = backdrop.getPaddingTop();
+        int minY = topPadding + dp(6);
+        int maxY = Math.max(minY, backdropHeight - pillH - dp(8));
+        int targetY = Math.round(selTop - pillH - dp(14));
+        if (targetY < minY) {
+            targetY = Math.min(maxY, Math.round(selBottom + dp(24)));
+        }
+
+        FrameLayout.LayoutParams lp =
+                (FrameLayout.LayoutParams) floatingSelectionPill.getLayoutParams();
+        lp.leftMargin = targetX;
+        lp.topMargin = targetY - topPadding;
+        floatingSelectionPill.setLayoutParams(lp);
+        floatingSelectionPill.setVisibility(View.VISIBLE);
+        floatingSelectionPill.bringToFront();
+    }
+
+    private void cutSelectedSearchText() {
+        if (searchInput == null || !searchInput.hasTextSelection()) {
+            return;
+        }
+        Editable editable = searchInput.getText();
+        if (editable == null) {
+            return;
+        }
+        int start = Math.max(0, Math.min(searchInput.getSelectionStart(), searchInput.getSelectionEnd()));
+        int end = Math.min(editable.length(),
+                Math.max(searchInput.getSelectionStart(), searchInput.getSelectionEnd()));
+        if (start >= end) {
+            return;
+        }
+        String selected = editable.subSequence(start, end).toString();
+        copyPlainTextToClipboard(selected);
+        editable.delete(start, end);
+        searchInput.setSelection(start);
+        updateSelectionActionBar();
+        showInlineToast("Cut");
+    }
+
+    private void copySelectedSearchText() {
+        if (searchInput == null || !searchInput.hasTextSelection()) {
+            return;
+        }
+        Editable editable = searchInput.getText();
+        if (editable == null) {
+            return;
+        }
+        int start = Math.max(0, Math.min(searchInput.getSelectionStart(), searchInput.getSelectionEnd()));
+        int end = Math.min(editable.length(),
+                Math.max(searchInput.getSelectionStart(), searchInput.getSelectionEnd()));
+        if (start >= end) {
+            return;
+        }
+        String selected = editable.subSequence(start, end).toString();
+        if (copyPlainTextToClipboard(selected)) {
+            searchInput.setSelection(end);
+            updateSelectionActionBar();
+            showInlineToast("Copied");
+        }
+    }
+
+    private void pasteClipboardIntoSearch() {
+        if (searchInput == null) {
+            return;
+        }
+        Editable editable = searchInput.getText();
+        if (editable == null) {
+            return;
+        }
+        String clipText = readClipboardText();
+        if (clipText == null || clipText.isEmpty()) {
+            showInlineToast("Clipboard empty");
+            return;
+        }
+        String sanitized = clipText.replace('\n', ' ').replace('\r', ' ');
+        int start = Math.max(0, Math.min(searchInput.getSelectionStart(), searchInput.getSelectionEnd()));
+        int end = Math.min(editable.length(),
+                Math.max(searchInput.getSelectionStart(), searchInput.getSelectionEnd()));
+        editable.replace(start, end, sanitized);
+        searchInput.setSelection(start + sanitized.length());
+        updateSelectionActionBar();
+    }
+
+    private void selectAllInSearch() {
+        if (searchInput == null || searchInput.length() == 0) {
+            return;
+        }
+        searchInput.setSelection(0, searchInput.length());
+        updateSelectionActionBar();
+    }
+
+    private boolean copyPlainTextToClipboard(String text) {
+        if (text == null || text.isEmpty()) {
+            return false;
         }
         try {
             ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
             if (clipboard != null) {
-                clipboard.setPrimaryClip(ClipData.newPlainText("Vocabulary", word));
-                showInlineToast("Copied");
+                clipboard.setPrimaryClip(ClipData.newPlainText("Vocabulary", text));
+                return true;
             }
         } catch (Throwable ignored) {
             // Fail closed.
+        }
+        return false;
+    }
+
+    private String readClipboardText() {
+        try {
+            ClipboardManager clipboard = context.getSystemService(ClipboardManager.class);
+            if (clipboard == null || !clipboard.hasPrimaryClip()) {
+                return null;
+            }
+            ClipData clip = clipboard.getPrimaryClip();
+            if (clip == null || clip.getItemCount() == 0) {
+                return null;
+            }
+            CharSequence text = clip.getItemAt(0).coerceToText(context);
+            return text == null ? null : text.toString();
+        } catch (Throwable ignored) {
+            return null;
+        }
+    }
+
+    /**
+     * Forwards touches landing on {@link #searchInput}'s overhanging selection/insertion teardrop
+     * handles (which extend below the compact single-line search pill) directly into
+     * {@link #searchInput} so grabbing and dragging handles works smoothly.
+     */
+    private final class HandleForwardingFrameLayout extends FrameLayout {
+        private boolean forwardingToSearch;
+        private final int[] selfLoc = new int[2];
+        private final int[] inputLoc = new int[2];
+
+        HandleForwardingFrameLayout(Context context) {
+            super(context);
+        }
+
+        @Override
+        public boolean onInterceptTouchEvent(MotionEvent ev) {
+            if (ev != null && ev.getActionMasked() == MotionEvent.ACTION_DOWN
+                    && searchInput != null && searchInput.isActiveField()) {
+                getLocationInWindow(selfLoc);
+                searchInput.getLocationInWindow(inputLoc);
+                float localX = ev.getX() + (selfLoc[0] - inputLoc[0]);
+                float localY = ev.getY() + (selfLoc[1] - inputLoc[1]);
+                boolean insideInput = localX >= 0f && localX <= searchInput.getWidth()
+                        && localY >= 0f && localY <= searchInput.getHeight();
+                if (!insideInput && searchInput.isPointOnSelectionHandle(localX, localY)) {
+                    forwardingToSearch = true;
+                    return true;
+                }
+            }
+            if (ev != null && (ev.getActionMasked() == MotionEvent.ACTION_UP
+                    || ev.getActionMasked() == MotionEvent.ACTION_CANCEL)) {
+                forwardingToSearch = false;
+            }
+            return super.onInterceptTouchEvent(ev);
+        }
+
+        @Override
+        @SuppressLint("ClickableViewAccessibility")
+        public boolean onTouchEvent(MotionEvent ev) {
+            if (forwardingToSearch && ev != null && searchInput != null) {
+                getLocationInWindow(selfLoc);
+                searchInput.getLocationInWindow(inputLoc);
+                float dx = selfLoc[0] - inputLoc[0];
+                float dy = selfLoc[1] - inputLoc[1];
+                MotionEvent copy = MotionEvent.obtain(ev);
+                copy.offsetLocation(dx, dy);
+                boolean handled;
+                try {
+                    handled = searchInput.onTouchEvent(copy);
+                } finally {
+                    copy.recycle();
+                }
+                int action = ev.getActionMasked();
+                if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                    forwardingToSearch = false;
+                }
+                return handled;
+            }
+            return super.onTouchEvent(ev);
         }
     }
 
@@ -788,13 +1085,25 @@ final class CustomAiVocabularySheet {
     private void teardownWindow(boolean restoreHostKeyboard) {
         detachHostLayoutTrackers();
         cancelToast();
+        if (floatingSelectionPill != null) {
+            floatingSelectionPill.setVisibility(View.GONE);
+        }
         if (searchInput != null) {
             searchInput.setActiveField(false);
         }
-        NotesInputConnectionRouter.clearEditorField();
+        NotesInputConnectionRouter.ActiveFieldState previousField = savedPreviousField;
+        savedPreviousField = null;
+        boolean restoredPreviousInIme = false;
+        if (previousField != null && restoreHostKeyboard) {
+            restoredPreviousInIme = NotesInputConnectionRouter.restoreActiveField(previousField);
+        } else {
+            NotesInputConnectionRouter.clearEditorField();
+        }
         if (restoreHostKeyboard && switchedKeyboardMode && savedHostEditorInfo != null) {
             switchedKeyboardMode = false;
-            switchImeToEditorInfo(savedHostEditorInfo);
+            if (previousField == null || restoredPreviousInIme) {
+                switchImeToEditorInfo(savedHostEditorInfo);
+            }
         }
         if (popup != null) {
             try {
@@ -891,6 +1200,7 @@ final class CustomAiVocabularySheet {
                 host.getLocationOnScreen(hostLoc);
                 popup.update(hostLoc[0], 0, popupWidthPx, lastPopupHeightPx);
                 clampResultsHeight();
+                backdrop.post(this::updateSelectionActionBar);
             }
         } catch (Throwable ignored) {
             // Safe layout sync.

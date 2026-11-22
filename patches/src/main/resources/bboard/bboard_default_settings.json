@@ -1,0 +1,745 @@
+{
+  "format": "gboard.patches.backup",
+  "schemaVersion": 2,
+  "producer": {
+    "name": "Bboard Default Preset",
+    "version": "1.0"
+  },
+  "sections": {
+    "gboardPatches": {
+      "schemaVersion": 2,
+      "modules": [
+        {
+          "moduleId": "gboard-patches.core",
+          "moduleName": "Core Patches settings",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_access_point_count_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_access_point_count_value": {
+              "type": "int",
+              "value": "6"
+            },
+            "pref_access_points_menu_redesign_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_advanced_voice_backend": {
+              "type": "string",
+              "value": "advanced"
+            },
+            "pref_advanced_voice_typing_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_advanced_voice_zh_tw_punctuation_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_auto_split_keyboard_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_close_proactive_suggestions_access_point_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_editing_access_points_text_edit_copy": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_editing_access_points_text_edit_cut": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_editing_access_points_text_edit_paste": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_editing_access_points_text_edit_select_all": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_floating_web_search_browser_provider": {
+              "type": "string",
+              "value": "system_default"
+            },
+            "pref_floating_web_search_custom_start_page_url": {
+              "type": "string",
+              "value": "https://www.google.com/"
+            },
+            "pref_floating_web_search_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_floating_web_search_initial_height_percent": {
+              "type": "int",
+              "value": "100"
+            },
+            "pref_floating_web_search_start_page_mode": {
+              "type": "string",
+              "value": "google"
+            },
+            "pref_force_cursor_trackpad_mode": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_force_emoji_scale_supported": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_force_split_keyboard_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_frosted_glass_blur_radius_px": {
+              "type": "string",
+              "value": "20"
+            },
+            "pref_frosted_glass_custom_opacity": {
+              "type": "int",
+              "value": "20"
+            },
+            "pref_frosted_glass_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_frosted_glass_key_custom_opacity": {
+              "type": "int",
+              "value": "20"
+            },
+            "pref_frosted_glass_key_transparency_mode": {
+              "type": "string",
+              "value": "theme"
+            },
+            "pref_frosted_glass_transparency_mode": {
+              "type": "string",
+              "value": "theme"
+            },
+            "pref_language_models_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_long_press_quick_actions_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_long_press_quick_actions_globe_drag_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_long_press_quick_actions_select_all_when_unselected": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_modern_keypress_haptics_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_quick_insert_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_rounded_keyboard_panel_bottom_radius_dp": {
+              "type": "string",
+              "value": "32"
+            },
+            "pref_rounded_keyboard_panel_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_rounded_keyboard_panel_mode": {
+              "type": "string",
+              "value": "all"
+            },
+            "pref_rounded_keyboard_panel_top_radius_dp": {
+              "type": "string",
+              "value": "32"
+            },
+            "pref_show_accessibility_layout": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_simple_calculator_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_spacebar_logo_color": {
+              "type": "string",
+              "value": "#4285F4"
+            },
+            "pref_spacebar_logo_color_selection": {
+              "type": "string",
+              "value": "#4285F4"
+            },
+            "pref_spacebar_logo_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_spacebar_logo_icon": {
+              "type": "string",
+              "value": "GOOGLE_G"
+            },
+            "pref_swipe_down_dismiss_keyboard_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_use_bluetooth_microphone_override_enabled": {
+              "type": "boolean",
+              "value": false
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.custom-top-row",
+          "moduleName": "Custom Top Row",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_top_row_swipe_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_top_row_swipe_english_qwerty_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_top_row_swipe_global_java_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_js_max_stack_bytes": {
+              "type": "int",
+              "value": "524288"
+            },
+            "pref_top_row_swipe_js_memory_limit_bytes": {
+              "type": "int",
+              "value": "8388608"
+            },
+            "pref_top_row_swipe_js_response_body_limit_bytes": {
+              "type": "int",
+              "value": "1048576"
+            },
+            "pref_top_row_swipe_js_timeout_max_ms": {
+              "type": "int",
+              "value": "30000"
+            },
+            "pref_top_row_swipe_slot_01_commit": {
+              "type": "string",
+              "value": "😀"
+            },
+            "pref_top_row_swipe_slot_01_display": {
+              "type": "string",
+              "value": "😀"
+            },
+            "pref_top_row_swipe_slot_01_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_01_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_01_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_slot_02_commit": {
+              "type": "string",
+              "value": "😁"
+            },
+            "pref_top_row_swipe_slot_02_display": {
+              "type": "string",
+              "value": "😁"
+            },
+            "pref_top_row_swipe_slot_02_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_02_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_02_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_slot_03_commit": {
+              "type": "string",
+              "value": "😂"
+            },
+            "pref_top_row_swipe_slot_03_display": {
+              "type": "string",
+              "value": "😂"
+            },
+            "pref_top_row_swipe_slot_03_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_03_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_03_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_slot_04_commit": {
+              "type": "string",
+              "value": "🤣"
+            },
+            "pref_top_row_swipe_slot_04_display": {
+              "type": "string",
+              "value": "🤣"
+            },
+            "pref_top_row_swipe_slot_04_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_04_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_04_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_slot_05_commit": {
+              "type": "string",
+              "value": "😃"
+            },
+            "pref_top_row_swipe_slot_05_display": {
+              "type": "string",
+              "value": "😃"
+            },
+            "pref_top_row_swipe_slot_05_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_05_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_05_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_slot_06_commit": {
+              "type": "string",
+              "value": "😄"
+            },
+            "pref_top_row_swipe_slot_06_display": {
+              "type": "string",
+              "value": "😄"
+            },
+            "pref_top_row_swipe_slot_06_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_06_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_06_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_slot_07_commit": {
+              "type": "string",
+              "value": "😅"
+            },
+            "pref_top_row_swipe_slot_07_display": {
+              "type": "string",
+              "value": "😅"
+            },
+            "pref_top_row_swipe_slot_07_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_07_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_07_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_slot_08_commit": {
+              "type": "string",
+              "value": "😆"
+            },
+            "pref_top_row_swipe_slot_08_display": {
+              "type": "string",
+              "value": "😆"
+            },
+            "pref_top_row_swipe_slot_08_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_08_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_08_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_slot_09_commit": {
+              "type": "string",
+              "value": "😉"
+            },
+            "pref_top_row_swipe_slot_09_display": {
+              "type": "string",
+              "value": "😉"
+            },
+            "pref_top_row_swipe_slot_09_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_09_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_09_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_slot_10_commit": {
+              "type": "string",
+              "value": "😊"
+            },
+            "pref_top_row_swipe_slot_10_display": {
+              "type": "string",
+              "value": "😊"
+            },
+            "pref_top_row_swipe_slot_10_is_js": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_top_row_swipe_slot_10_script": {
+              "type": "string",
+              "value": ""
+            },
+            "pref_top_row_swipe_slot_10_timeout": {
+              "type": "int",
+              "value": "1000"
+            },
+            "pref_top_row_swipe_zhuyin_enabled": {
+              "type": "boolean",
+              "value": true
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.manual-incognito",
+          "moduleName": "Manual Incognito",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_incognito_allow_clipboard": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_incognito_allow_voice_typing": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_manual_incognito_feature_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_manual_incognito_requested": {
+              "type": "boolean",
+              "value": false
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.settings-homepage",
+          "moduleName": "Settings homepage",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_settings_homepage_mode": {
+              "type": "string",
+              "value": "auto"
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.zhuyin-bottom-row",
+          "moduleName": "Zhuyin bottom row",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_zhuyin_bottom_row_weight_a02": {
+              "type": "int",
+              "value": "100"
+            },
+            "pref_zhuyin_bottom_row_weight_a06": {
+              "type": "int",
+              "value": "100"
+            },
+            "pref_zhuyin_bottom_row_weight_a08": {
+              "type": "int",
+              "value": "100"
+            },
+            "pref_zhuyin_bottom_row_weight_ime_action": {
+              "type": "int",
+              "value": "150"
+            },
+            "pref_zhuyin_bottom_row_weight_space": {
+              "type": "int",
+              "value": "300"
+            },
+            "pref_zhuyin_bottom_row_weight_switch_to_next_language": {
+              "type": "int",
+              "value": "100"
+            },
+            "pref_zhuyin_bottom_row_weight_switch_to_symbol": {
+              "type": "int",
+              "value": "150"
+            },
+            "pref_zhuyin_bottom_row_weights_enabled": {
+              "type": "boolean",
+              "value": false
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.latin-globe",
+          "moduleName": "Latin globe key",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_latin_globe_key_ignore_interval_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_latin_globe_key_ignore_interval_ms": {
+              "type": "int",
+              "value": "500"
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.clipboard",
+          "moduleName": "Clipboard",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_clipboard_card_preview_limit_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_clipboard_column_count": {
+              "type": "string",
+              "value": "2"
+            },
+            "pref_clipboard_content_max_lines": {
+              "type": "string",
+              "value": "5"
+            },
+            "pref_clipboard_content_max_lines_custom": {
+              "type": "int",
+              "value": "10"
+            },
+            "pref_clipboard_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_clipboard_max_count": {
+              "type": "string",
+              "value": "100"
+            },
+            "pref_clipboard_max_count_custom": {
+              "type": "int",
+              "value": "100"
+            },
+            "pref_clipboard_order_index_mode": {
+              "type": "string",
+              "value": "newest_first"
+            },
+            "pref_clipboard_show_countdown": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_clipboard_show_creation_time": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_clipboard_show_order_index": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_clipboard_show_sensitive_content": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_clipboard_ttl_custom_minutes": {
+              "type": "int",
+              "value": "120"
+            },
+            "pref_clipboard_ttl_ms": {
+              "type": "string",
+              "value": "custom"
+            },
+            "pref_web_clipboard_enabled": {
+              "type": "boolean",
+              "value": false
+            },
+            "pref_web_clipboard_pairing_required": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_web_clipboard_port": {
+              "type": "int",
+              "value": "8080"
+            },
+            "pref_web_clipboard_runtime_active": {
+              "type": "boolean",
+              "value": false
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.ocr",
+          "moduleName": "OCR",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_ocr_engine": {
+              "type": "string",
+              "value": "latin"
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.symbol-footer",
+          "moduleName": "Symbol footer order",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_symbol_footer_order": {
+              "type": "string",
+              "value": "smiley,gif_search_result,sticker_search_result,emoticon,jasondev_symbol"
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.english-uppercase",
+          "moduleName": "English uppercase",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_english_uppercase_toggle_enabled": {
+              "type": "boolean",
+              "value": false
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.ai-writing-tools",
+          "moduleName": "AI Writing Tools",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_ai_writing_tools_all_keyboards_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_ai_writing_tools_backend_type": {
+              "type": "string",
+              "value": "GBOARD_SERVER"
+            },
+            "pref_ai_writing_tools_enabled": {
+              "type": "boolean",
+              "value": true
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.custom-ai-writer",
+          "moduleName": "Custom AI Writing Tools",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_custom_ai_writer_enabled": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_custom_ai_writer_highlight_diffs": {
+              "type": "boolean",
+              "value": true
+            },
+            "pref_custom_ai_writer_model": {
+              "type": "string",
+              "value": "gemini-flash-lite-latest"
+            },
+            "pref_custom_ai_writer_model_groq": {
+              "type": "string",
+              "value": "openai/gpt-oss-120b"
+            },
+            "pref_custom_ai_writer_prompts_json": {
+              "type": "string",
+              "value": "[{\"id\":\"grammar\",\"name\":\"Grammar\",\"systemPrompt\":\"Fix grammar, punctuation, and sentence clarity while keeping the exact meaning, natural tone, and original language. Do not rewrite phrasing that is already grammatically sound.\",\"iconKey\":\"letter_g\",\"availableInToolbarMenu\":true,\"hideIfUnchanged\":true,\"maxSuggestions\":1},{\"id\":\"spelling\",\"name\":\"Spelling\",\"systemPrompt\":\"Fix spelling and typing mistakes only. Keep the exact wording, punctuation, style, and language unchanged. If there are no spelling errors, return changed=false.\",\"iconKey\":\"letter_s\",\"availableInToolbarMenu\":true,\"hideIfUnchanged\":true,\"maxSuggestions\":1},{\"id\":\"rewrite\",\"name\":\"Rewrite\",\"systemPrompt\":\"Rewrite the text so it reads smoothly, naturally, and clearly while preserving the original meaning and language. Offer distinct helpful options.\",\"iconKey\":\"letter_r\",\"availableInToolbarMenu\":false,\"hideIfUnchanged\":false,\"maxSuggestions\":2},{\"id\":\"concise\",\"name\":\"Concise\",\"systemPrompt\":\"Make the text shorter, clearer, and more direct without losing key information or changing the language.\",\"iconKey\":\"letter_c\",\"availableInToolbarMenu\":false,\"hideIfUnchanged\":false,\"maxSuggestions\":1}]"
+            },
+            "pref_custom_ai_writer_provider": {
+              "type": "string",
+              "value": "groq"
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.long-press-emoji-keys",
+          "moduleName": "Long-Press Emoji Keys",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_color_mode": {
+              "type": "string",
+              "value": "original"
+            },
+            "pref_hint_size": {
+              "type": "string",
+              "value": "large"
+            },
+            "pref_key_d": {
+              "type": "string",
+              "value": "😂"
+            },
+            "pref_key_k": {
+              "type": "string",
+              "value": "👍"
+            },
+            "pref_key_l": {
+              "type": "string",
+              "value": "👀"
+            },
+            "pref_key_m": {
+              "type": "string",
+              "value": "🙄"
+            },
+            "pref_variants_d": {
+              "type": "string",
+              "value": "🤣 😆 😅"
+            },
+            "pref_variants_k": {
+              "type": "string",
+              "value": "👎 🙂‍↕️ 🖕"
+            },
+            "pref_variants_l": {
+              "type": "string",
+              "value": "🤨 🤔 😳"
+            },
+            "pref_variants_m": {
+              "type": "string",
+              "value": "😒 😑 😤"
+            }
+          }
+        },
+        {
+          "moduleId": "gboard-patches.clipboard-content-limit",
+          "moduleName": "Clipboard content limit",
+          "captureMode": "complete_module",
+          "entries": {
+            "pref_clipboard_text_char_limit": {
+              "type": "int",
+              "value": "20000"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

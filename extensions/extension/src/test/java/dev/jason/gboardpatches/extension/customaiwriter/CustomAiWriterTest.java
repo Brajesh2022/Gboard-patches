@@ -562,6 +562,102 @@ public final class CustomAiWriterTest {
         assertEquals("I feel ", hostField.getText().toString());
     }
 
+    @Test
+    public void vocabularyInsertsAndReplacesInsideActiveNotesFieldWithoutTouchingHost() {
+        Context context = RuntimeEnvironment.getApplication();
+        android.widget.EditText hostField = new android.widget.EditText(context);
+        hostField.setText("Main chat message");
+        hostField.setSelection(hostField.length());
+        android.view.inputmethod.InputConnection hostIc =
+                new android.view.inputmethod.BaseInputConnection(hostField, true) {
+                    @Override
+                    public android.text.Editable getEditable() {
+                        return hostField.getText();
+                    }
+                };
+
+        dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText notesField =
+                new dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText(context, 0xFF4285F4);
+        notesField.setText("My note is very ");
+        notesField.setSelection(notesField.length());
+
+        dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText vocabSearch =
+                new dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText(context, 0xFF34A853);
+
+        try {
+            // 1. Notes is active and wraps hostIc.
+            android.view.inputmethod.InputConnection routed =
+                    dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter
+                            .wrap(hostIc);
+            dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter
+                    .attachEditorField(notesField, null, null);
+
+            // 2. Vocabulary snapshots Notes, attaches search bar, then restores Notes on accept.
+            dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter.ActiveFieldState
+                    savedNotes = dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter
+                    .snapshotActiveField();
+            assertTrue(savedNotes != null);
+            dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter
+                    .attachEditorField(vocabSearch, null, null);
+            routed.commitText("good", 1);
+            assertEquals("good", vocabSearch.getText().toString());
+            assertEquals("My note is very ", notesField.getText().toString());
+            assertEquals("Main chat message", hostField.getText().toString());
+
+            assertTrue(dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter
+                    .restoreActiveField(savedNotes, false));
+
+            // 3. Committing a Vocabulary word inserts into Notes and leaves main host untouched.
+            CustomAiEditorBridge bridge = new CustomAiEditorBridge();
+            CustomAiEditorBridge.UndoRecord insertUndo =
+                    bridge.commitVocabularyWord(savedNotes.inputConnection, null, "splendid");
+            assertTrue(insertUndo != null);
+            assertEquals("My note is very splendid", notesField.getText().toString());
+            assertEquals("Main chat message", hostField.getText().toString());
+
+            // 4. Selecting a word inside Notes before opening Vocabulary replaces it inside Notes.
+            notesField.setSelection(16, 24); // "splendid"
+            CustomAiEditorBridge.VocabularySelectionCapture notesSelection =
+                    CustomAiEditorBridge.captureAndClearSelection(
+                            savedNotes.inputConnection, savedNotes.editorInfo, false);
+            assertTrue(notesSelection != null);
+            assertEquals("splendid", notesSelection.query);
+            CustomAiEditorBridge.UndoRecord replaceUndo = bridge.commitVocabularyWord(
+                    savedNotes.inputConnection, notesSelection, "remarkable");
+            assertTrue(replaceUndo != null);
+            assertEquals("My note is very remarkable", notesField.getText().toString());
+            assertEquals("Main chat message", hostField.getText().toString());
+            assertTrue(CustomAiEditorBridge.undoOnConnection(routed, replaceUndo));
+            assertEquals("My note is very splendid", notesField.getText().toString());
+        } finally {
+            dev.jason.gboardpatches.extension.keyboardnotes.NotesInputConnectionRouter
+                    .clearEditorField();
+        }
+    }
+
+    @Test
+    public void inImeEditTextDetectsOverhangingSelectionHandlesBelowSingleLineBounds() {
+        org.robolectric.android.controller.ActivityController<android.app.Activity> activity =
+                org.robolectric.Robolectric.buildActivity(android.app.Activity.class).setup();
+        dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText field =
+                new dev.jason.gboardpatches.extension.keyboardnotes.InImeEditText(
+                        activity.get(), 0xFF34A853);
+        field.setSingleLine(true);
+        field.setPadding(4, 6, 4, 6);
+        field.setText("eloquent synonym search");
+        activity.get().setContentView(field,
+                new android.view.ViewGroup.LayoutParams(400, 36));
+        activity.visible();
+        field.setActiveField(true);
+        field.setSelection(0, 8); // "eloquent"
+
+        android.graphics.RectF bounds = new android.graphics.RectF();
+        assertTrue(field.computeSelectionBoundsInView(bounds));
+        // Overhanging teardrop bulb directly below the text line (even past field height=36) must hit.
+        assertTrue(field.isPointOnSelectionHandle(bounds.right + 4f, bounds.bottom + 10f));
+        assertFalse(field.isPointOnSelectionHandle(390f, 180f));
+    }
+
     private static List<String> extractHighlightSlices(String original, String suggestion) {
         List<CustomAiDiffHighlighter.HighlightRange> ranges =
                 CustomAiDiffHighlighter.computeHighlights(original, suggestion);

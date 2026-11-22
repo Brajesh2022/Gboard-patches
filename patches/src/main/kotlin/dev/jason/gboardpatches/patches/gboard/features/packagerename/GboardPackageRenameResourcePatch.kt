@@ -76,6 +76,8 @@ internal fun isValidGboardAppDisplayName(value: String?): Boolean {
 
 private const val APP_DISPLAY_NAME_RESOURCE = "gboard_patches_app_display_name"
 private const val APP_DISPLAY_NAME_RESOURCE_REF = "@string/$APP_DISPLAY_NAME_RESOURCE"
+private const val BBOARD_APP_DISPLAY_NAME_RESOURCE_REF = "@string/bboard_app_display_name"
+private const val PACKAGE_RENAME_DEFAULT_DISPLAY_NAME = "GboardWu"
 internal const val APP_DISPLAY_NAME_RESOURCE_PATH = "res/values/strings.xml"
 
 context(context: ResourcePatchContext)
@@ -119,7 +121,11 @@ internal fun applyGboardApplicationDisplayName(
     applyGboardApplicationDisplayName(
         manifestDocument, displayName, labelResourceDocument, otherValueResourceDocuments,
     )
-    publicIds.createPublicId("string", APP_DISPLAY_NAME_RESOURCE)
+    val finalLabel = manifestDocument.documentElement.childElements("application")
+        .singleOrNull()?.androidAttribute("label")?.value
+    if (finalLabel == APP_DISPLAY_NAME_RESOURCE_REF) {
+        publicIds.createPublicId("string", APP_DISPLAY_NAME_RESOURCE)
+    }
 }
 
 internal fun applyGboardApplicationDisplayName(
@@ -137,6 +143,11 @@ internal fun applyGboardApplicationDisplayName(
     }
     val label = applications.single().androidAttribute("label")
         ?: error("Gboard application is missing android:label")
+    if (label.value == BBOARD_APP_DISPLAY_NAME_RESOURCE_REF &&
+        displayName == PACKAGE_RENAME_DEFAULT_DISPLAY_NAME
+    ) {
+        return
+    }
     val resources = labelResourceDocument.documentElement
     check(resources.tagName == "resources") { "Expected default display-name resources root" }
     val existing = displayNameResourceEntries(labelResourceDocument)
