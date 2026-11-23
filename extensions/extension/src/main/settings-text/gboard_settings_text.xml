@@ -4412,4 +4412,36 @@
         <translation locale="en">Reset all watermark appearance adjustments back to their defaults?</translation>
         <translation locale="zh-Hant">確定要將所有浮水印外觀調整恢復為預設值嗎？</translation>
     </string>
+    <string name="gboard_watermark_blend_title">
+        <translation locale="en">Blend mode</translation>
+        <translation locale="zh-Hant">混合模式</translation>
+    </string>
+    <string name="gboard_watermark_blend_summary">
+        <translation locale="en">Control how the watermark blends with keycaps and Frosted Glass.</translation>
+        <translation locale="zh-Hant">控制浮水印與按鍵及毛玻璃背景的混合方式。</translation>
+    </string>
+    <string name="gboard_watermark_blend_normal">
+        <translation locale="en">Normal</translation>
+        <translation locale="zh-Hant">正常</translation>
+    </string>
+    <string name="gboard_watermark_blend_screen">
+        <translation locale="en">Screen (glass etch)</translation>
+        <translation locale="zh-Hant">濾色（玻璃蝕刻感）</translation>
+    </string>
+    <string name="gboard_watermark_blend_overlay">
+        <translation locale="en">Overlay (embossed)</translation>
+        <translation locale="zh-Hant">覆蓋（立體對比）</translation>
+    </string>
+    <string name="gboard_watermark_blend_soft_light">
+        <translation locale="en">Soft light (subtle glow)</translation>
+        <translation locale="zh-Hant">柔光（細膩微光）</translation>
+    </string>
+    <string name="gboard_watermark_blend_multiply">
+        <translation locale="en">Multiply (light themes)</translation>
+        <translation locale="zh-Hant">色彩增值（適合淺色主題）</translation>
+    </string>
+    <string name="gboard_watermark_blend_plus">
+        <translation locale="en">Glow (additive)</translation>
+        <translation locale="zh-Hant">發光（線性加亮）</translation>
+    </string>
 </settings-text>

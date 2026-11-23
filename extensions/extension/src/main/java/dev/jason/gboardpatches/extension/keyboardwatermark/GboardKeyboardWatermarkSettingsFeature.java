@@ -196,6 +196,38 @@ public final class GboardKeyboardWatermarkSettingsFeature
                         })));
 
         appearanceRows.add(new GboardPatchesSettingsContract.SelectorRow(
+                text(R.string.gboard_watermark_blend_title),
+                text(R.string.gboard_watermark_blend_summary),
+                blendModeLabel(snap.blendMode),
+                enabled,
+                () -> GboardPatchesSettingsContract.showChoiceDialog(
+                        host,
+                        text(R.string.gboard_watermark_blend_title),
+                        new String[] {
+                                text(R.string.gboard_watermark_blend_normal),
+                                text(R.string.gboard_watermark_blend_screen),
+                                text(R.string.gboard_watermark_blend_overlay),
+                                text(R.string.gboard_watermark_blend_soft_light),
+                                text(R.string.gboard_watermark_blend_multiply),
+                                text(R.string.gboard_watermark_blend_plus)
+                        },
+                        new String[] {
+                                GboardKeyboardWatermarkSettings.BLEND_NORMAL,
+                                GboardKeyboardWatermarkSettings.BLEND_SCREEN,
+                                GboardKeyboardWatermarkSettings.BLEND_OVERLAY,
+                                GboardKeyboardWatermarkSettings.BLEND_SOFT_LIGHT,
+                                GboardKeyboardWatermarkSettings.BLEND_MULTIPLY,
+                                GboardKeyboardWatermarkSettings.BLEND_PLUS
+                        },
+                        snap.blendMode,
+                        null,
+                        null,
+                        selected -> {
+                            GboardKeyboardWatermarkSettings.setBlendMode(owner, selected);
+                            GboardPatchesSettingsContract.refresh(host);
+                        })));
+
+        appearanceRows.add(new GboardPatchesSettingsContract.SelectorRow(
                 text(R.string.gboard_watermark_coverage_title),
                 text(R.string.gboard_watermark_coverage_summary),
                 coverageLabel(snap.coverageArea),
@@ -389,6 +421,24 @@ public final class GboardKeyboardWatermarkSettingsFeature
             case GboardKeyboardWatermarkSettings.TINT_AUTO:
             default:
                 return text(R.string.gboard_watermark_tint_auto);
+        }
+    }
+
+    private String blendModeLabel(String mode) {
+        switch (GboardKeyboardWatermarkSettings.normalizeBlendMode(mode)) {
+            case GboardKeyboardWatermarkSettings.BLEND_SCREEN:
+                return text(R.string.gboard_watermark_blend_screen);
+            case GboardKeyboardWatermarkSettings.BLEND_OVERLAY:
+                return text(R.string.gboard_watermark_blend_overlay);
+            case GboardKeyboardWatermarkSettings.BLEND_SOFT_LIGHT:
+                return text(R.string.gboard_watermark_blend_soft_light);
+            case GboardKeyboardWatermarkSettings.BLEND_MULTIPLY:
+                return text(R.string.gboard_watermark_blend_multiply);
+            case GboardKeyboardWatermarkSettings.BLEND_PLUS:
+                return text(R.string.gboard_watermark_blend_plus);
+            case GboardKeyboardWatermarkSettings.BLEND_NORMAL:
+            default:
+                return text(R.string.gboard_watermark_blend_normal);
         }
     }
 

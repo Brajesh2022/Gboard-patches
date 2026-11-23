@@ -29,6 +29,7 @@ public final class GboardKeyboardWatermarkSettings {
     public static final String KEY_ROTATION_DEGREES = "pref_rotation_degrees";
     public static final String KEY_TINT_MODE = "pref_tint_mode";
     public static final String KEY_CUSTOM_TINT_HEX = "pref_custom_tint_hex";
+    public static final String KEY_BLEND_MODE = "pref_blend_mode";
     public static final String KEY_COVERAGE_AREA = "pref_coverage_area";
 
     public static final String SOURCE_SPIDEY = "spidey";
@@ -41,6 +42,13 @@ public final class GboardKeyboardWatermarkSettings {
     public static final String TINT_WHITE = "white";
     public static final String TINT_BLACK = "black";
     public static final String TINT_CUSTOM = "custom";
+
+    public static final String BLEND_NORMAL = "normal";
+    public static final String BLEND_SCREEN = "screen";
+    public static final String BLEND_OVERLAY = "overlay";
+    public static final String BLEND_SOFT_LIGHT = "soft_light";
+    public static final String BLEND_MULTIPLY = "multiply";
+    public static final String BLEND_PLUS = "plus";
 
     public static final String COVERAGE_KEYS_ONLY = "keys_only";
     public static final String COVERAGE_FULL_KEYBOARD = "full_keyboard";
@@ -66,6 +74,7 @@ public final class GboardKeyboardWatermarkSettings {
 
     public static final String DEFAULT_TINT_MODE = TINT_AUTO;
     public static final String DEFAULT_CUSTOM_TINT_HEX = "#FFFFFF";
+    public static final String DEFAULT_BLEND_MODE = BLEND_NORMAL;
     public static final String DEFAULT_COVERAGE_AREA = COVERAGE_KEYS_ONLY;
 
     public static final int SPIDER_RED_COLOR = 0xFFE53935;
@@ -92,6 +101,7 @@ public final class GboardKeyboardWatermarkSettings {
         public final int rotationDegrees;
         public final String tintMode;
         public final String customTintHex;
+        public final String blendMode;
         public final String coverageArea;
 
         public Snapshot(
@@ -106,6 +116,7 @@ public final class GboardKeyboardWatermarkSettings {
                 int rotationDegrees,
                 String tintMode,
                 String customTintHex,
+                String blendMode,
                 String coverageArea) {
             this.revision = revision;
             this.enabled = enabled;
@@ -118,6 +129,7 @@ public final class GboardKeyboardWatermarkSettings {
             this.rotationDegrees = clampRotation(rotationDegrees);
             this.tintMode = normalizeTintMode(tintMode);
             this.customTintHex = normalizeHexColor(customTintHex);
+            this.blendMode = normalizeBlendMode(blendMode);
             this.coverageArea = normalizeCoverageArea(coverageArea);
         }
 
@@ -147,6 +159,7 @@ public final class GboardKeyboardWatermarkSettings {
                     rotationDegrees,
                     tintMode,
                     customTintHex,
+                    blendMode,
                     coverageArea);
         }
     }
@@ -164,6 +177,7 @@ public final class GboardKeyboardWatermarkSettings {
                 DEFAULT_ROTATION_DEGREES,
                 DEFAULT_TINT_MODE,
                 DEFAULT_CUSTOM_TINT_HEX,
+                DEFAULT_BLEND_MODE,
                 DEFAULT_COVERAGE_AREA);
     }
 
@@ -206,6 +220,7 @@ public final class GboardKeyboardWatermarkSettings {
                 preferences.getInt(KEY_ROTATION_DEGREES, DEFAULT_ROTATION_DEGREES),
                 preferences.getString(KEY_TINT_MODE, DEFAULT_TINT_MODE),
                 preferences.getString(KEY_CUSTOM_TINT_HEX, DEFAULT_CUSTOM_TINT_HEX),
+                preferences.getString(KEY_BLEND_MODE, DEFAULT_BLEND_MODE),
                 preferences.getString(KEY_COVERAGE_AREA, DEFAULT_COVERAGE_AREA));
     }
 
@@ -267,6 +282,10 @@ public final class GboardKeyboardWatermarkSettings {
         });
     }
 
+    public static boolean setBlendMode(Context context, String blendMode) {
+        return write(context, editor -> editor.putString(KEY_BLEND_MODE, normalizeBlendMode(blendMode)));
+    }
+
     public static boolean setCoverageArea(Context context, String area) {
         return write(context, editor -> editor.putString(KEY_COVERAGE_AREA, normalizeCoverageArea(area)));
     }
@@ -280,6 +299,7 @@ public final class GboardKeyboardWatermarkSettings {
             editor.putInt(KEY_ROTATION_DEGREES, DEFAULT_ROTATION_DEGREES);
             editor.putString(KEY_TINT_MODE, DEFAULT_TINT_MODE);
             editor.putString(KEY_CUSTOM_TINT_HEX, DEFAULT_CUSTOM_TINT_HEX);
+            editor.putString(KEY_BLEND_MODE, DEFAULT_BLEND_MODE);
             editor.putString(KEY_COVERAGE_AREA, DEFAULT_COVERAGE_AREA);
         });
     }
@@ -322,6 +342,23 @@ public final class GboardKeyboardWatermarkSettings {
                 return raw;
             default:
                 return DEFAULT_TINT_MODE;
+        }
+    }
+
+    public static String normalizeBlendMode(String raw) {
+        if (raw == null) {
+            return DEFAULT_BLEND_MODE;
+        }
+        switch (raw) {
+            case BLEND_NORMAL:
+            case BLEND_SCREEN:
+            case BLEND_OVERLAY:
+            case BLEND_SOFT_LIGHT:
+            case BLEND_MULTIPLY:
+            case BLEND_PLUS:
+                return raw;
+            default:
+                return DEFAULT_BLEND_MODE;
         }
     }
 

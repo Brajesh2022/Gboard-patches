@@ -2,6 +2,7 @@ package dev.jason.gboardpatches.extension.keyboardwatermark;
 
 import android.content.Context;
 import android.graphics.Bitmap;
+import android.graphics.BlendMode;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -10,13 +11,15 @@ import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
+import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 
 /**
  * Hardware-accelerated overlay Drawable that renders the watermark bitmap over keyboard keys
- * with configurable opacity, scale, X/Y offset, rotation, and adaptive/Material You tinting.
+ * with configurable opacity, scale, X/Y offset, rotation, blend mode, and adaptive/Material You
+ * tinting.
  *
  * <p>Shared identically by the live IME {@code ViewOverlay} and the interactive Settings preview.
  */
@@ -67,6 +70,7 @@ public final class GboardKeyboardWatermarkDrawable extends Drawable {
         int baseAlpha = Math.round((snapshot.opacityPercent * 255f) / 100f);
         int effectiveAlpha = Math.max(0, Math.min(255, (baseAlpha * externalAlpha) / 255));
         paint.setAlpha(effectiveAlpha);
+        applyBlendMode(paint, snapshot.blendMode);
 
         String mode = snapshot.tintMode;
         if (GboardKeyboardWatermarkSettings.TINT_ORIGINAL.equals(mode)) {
@@ -79,6 +83,52 @@ public final class GboardKeyboardWatermarkDrawable extends Drawable {
         tintEnabled = true;
         resolvedTintColor = resolveTintColor(tintContext, snapshot, darkKeyboard);
         paint.setColorFilter(new PorterDuffColorFilter(resolvedTintColor, PorterDuff.Mode.SRC_IN));
+    }
+
+    static void applyBlendMode(Paint targetPaint, String blendMode) {
+        String normalized = GboardKeyboardWatermarkSettings.normalizeBlendMode(blendMode);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            BlendMode mode = resolveBlendModeQ(normalized);
+            targetPaint.setBlendMode(mode);
+            return;
+        }
+        PorterDuff.Mode legacyMode = resolveLegacyPorterDuffMode(normalized);
+        targetPaint.setXfermode(legacyMode == null ? null : new PorterDuffXfermode(legacyMode));
+    }
+
+    private static BlendMode resolveBlendModeQ(String blendMode) {
+        switch (blendMode) {
+            case GboardKeyboardWatermarkSettings.BLEND_SCREEN:
+                return BlendMode.SCREEN;
+            case GboardKeyboardWatermarkSettings.BLEND_OVERLAY:
+                return BlendMode.OVERLAY;
+            case GboardKeyboardWatermarkSettings.BLEND_SOFT_LIGHT:
+                return BlendMode.SOFT_LIGHT;
+            case GboardKeyboardWatermarkSettings.BLEND_MULTIPLY:
+                return BlendMode.MULTIPLY;
+            case GboardKeyboardWatermarkSettings.BLEND_PLUS:
+                return BlendMode.PLUS;
+            case GboardKeyboardWatermarkSettings.BLEND_NORMAL:
+            default:
+                return BlendMode.SRC_OVER;
+        }
+    }
+
+    private static PorterDuff.Mode resolveLegacyPorterDuffMode(String blendMode) {
+        switch (blendMode) {
+            case GboardKeyboardWatermarkSettings.BLEND_SCREEN:
+                return PorterDuff.Mode.SCREEN;
+            case GboardKeyboardWatermarkSettings.BLEND_OVERLAY:
+                return PorterDuff.Mode.OVERLAY;
+            case GboardKeyboardWatermarkSettings.BLEND_MULTIPLY:
+                return PorterDuff.Mode.MULTIPLY;
+            case GboardKeyboardWatermarkSettings.BLEND_PLUS:
+                return PorterDuff.Mode.ADD;
+            case GboardKeyboardWatermarkSettings.BLEND_SOFT_LIGHT:
+            case GboardKeyboardWatermarkSettings.BLEND_NORMAL:
+            default:
+                return null;
+        }
     }
 
     public static int resolveTintColor(

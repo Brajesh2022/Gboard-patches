@@ -261,6 +261,7 @@ final class GboardSettingsSearchIndexData {
             {37, R.string.gboard_watermark_source_title, R.string.gboard_watermark_source_summary, 0},
             {37, R.string.gboard_watermark_import_title, R.string.gboard_watermark_import_summary, 0},
             {37, R.string.gboard_watermark_tint_title, R.string.gboard_watermark_tint_summary, 0},
+            {37, R.string.gboard_watermark_blend_title, R.string.gboard_watermark_blend_summary, 0},
             {37, R.string.gboard_watermark_coverage_title, R.string.gboard_watermark_coverage_summary, 0},
             {37, R.string.gboard_watermark_reset_title, R.string.gboard_watermark_reset_summary, 0},
             {38, R.string.gboard_patches_clipboard_title, R.string.gboard_patches_clipboard_summary, 1},

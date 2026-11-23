@@ -54,6 +54,7 @@ public final class GboardKeyboardWatermarkTest {
         assertEquals(0, snap.offsetYPercent);
         assertEquals(0, snap.rotationDegrees);
         assertEquals(GboardKeyboardWatermarkSettings.TINT_AUTO, snap.tintMode);
+        assertEquals(GboardKeyboardWatermarkSettings.BLEND_NORMAL, snap.blendMode);
         assertEquals(GboardKeyboardWatermarkSettings.COVERAGE_KEYS_ONLY, snap.coverageArea);
         assertFalse(snap.hasCustomImage());
     }
@@ -85,6 +86,13 @@ public final class GboardKeyboardWatermarkTest {
         assertEquals(GboardKeyboardWatermarkSettings.TINT_CUSTOM, custom.tintMode);
         assertEquals("#E53935", custom.customTintHex);
 
+        assertTrue(GboardKeyboardWatermarkSettings.setBlendMode(
+                context, GboardKeyboardWatermarkSettings.BLEND_SCREEN));
+        assertEquals(GboardKeyboardWatermarkSettings.BLEND_SCREEN,
+                GboardKeyboardWatermarkSettings.snapshot(context).blendMode);
+        assertEquals(GboardKeyboardWatermarkSettings.BLEND_NORMAL,
+                GboardKeyboardWatermarkSettings.normalizeBlendMode("invalid_mode"));
+
         assertTrue(GboardKeyboardWatermarkSettings.setCoverageArea(
                 context, GboardKeyboardWatermarkSettings.COVERAGE_FULL_KEYBOARD));
         assertEquals(
@@ -101,6 +109,7 @@ public final class GboardKeyboardWatermarkTest {
         assertEquals(0, reset.offsetYPercent);
         assertEquals(0, reset.rotationDegrees);
         assertEquals(GboardKeyboardWatermarkSettings.TINT_AUTO, reset.tintMode);
+        assertEquals(GboardKeyboardWatermarkSettings.BLEND_NORMAL, reset.blendMode);
         assertEquals(GboardKeyboardWatermarkSettings.COVERAGE_KEYS_ONLY, reset.coverageArea);
     }
 
@@ -135,7 +144,20 @@ public final class GboardKeyboardWatermarkTest {
                 drawable.getResolvedTintColor());
 
         Bitmap target = Bitmap.createBitmap(320, 180, Bitmap.Config.ARGB_8888);
-        drawable.draw(new Canvas(target));
+        Canvas canvas = new Canvas(target);
+        for (String blendMode : new String[] {
+                GboardKeyboardWatermarkSettings.BLEND_NORMAL,
+                GboardKeyboardWatermarkSettings.BLEND_SCREEN,
+                GboardKeyboardWatermarkSettings.BLEND_OVERLAY,
+                GboardKeyboardWatermarkSettings.BLEND_SOFT_LIGHT,
+                GboardKeyboardWatermarkSettings.BLEND_MULTIPLY,
+                GboardKeyboardWatermarkSettings.BLEND_PLUS
+        }) {
+            assertTrue(GboardKeyboardWatermarkSettings.setBlendMode(context, blendMode));
+            drawable.update(context, decoded,
+                    GboardKeyboardWatermarkSettings.snapshot(context), true);
+            drawable.draw(canvas);
+        }
         target.recycle();
 
         // Light keyboard switches Auto tint to charcoal
