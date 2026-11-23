@@ -16,6 +16,8 @@ import android.graphics.Rect;
 import android.graphics.drawable.Drawable;
 import android.os.Build;
 
+import androidx.annotation.RequiresApi;
+
 /**
  * Hardware-accelerated overlay Drawable that renders the watermark bitmap over keyboard keys
  * with configurable opacity, scale, X/Y offset, rotation, blend mode, and adaptive/Material You
@@ -96,6 +98,7 @@ public final class GboardKeyboardWatermarkDrawable extends Drawable {
         targetPaint.setXfermode(legacyMode == null ? null : new PorterDuffXfermode(legacyMode));
     }
 
+    @RequiresApi(Build.VERSION_CODES.Q)
     private static BlendMode resolveBlendModeQ(String blendMode) {
         switch (blendMode) {
             case GboardKeyboardWatermarkSettings.BLEND_SCREEN:
