@@ -4220,4 +4220,196 @@
         <translation locale="en">Clear the mapped emoji from all 16 keys?</translation>
         <translation locale="zh-Hant">確定要清除全部 16 個按鍵的表情符號嗎？</translation>
     </string>
+    <string name="gboard_watermark_title">
+        <translation locale="en">Keyboard watermark</translation>
+        <translation locale="zh-Hant">鍵盤浮水印</translation>
+    </string>
+    <string name="gboard_watermark_summary">
+        <translation locale="en">Overlay a faded Spidey or custom watermark across the keyboard keys.</translation>
+        <translation locale="zh-Hant">在鍵盤按鍵上方疊加可調淡化效果的蜘蛛人或自訂浮水印。</translation>
+    </string>
+    <string name="gboard_watermark_page_summary">
+        <translation locale="en">Renders directly over keys without intercepting touches. Off by default.</translation>
+        <translation locale="zh-Hant">直接疊加顯示於按鍵上方且不干擾觸控，預設為關閉。</translation>
+    </string>
+    <string name="gboard_watermark_error_title">
+        <translation locale="en">Keyboard watermark unavailable</translation>
+        <translation locale="zh-Hant">無法使用鍵盤浮水印</translation>
+    </string>
+    <string name="gboard_watermark_error_summary">
+        <translation locale="en">Could not load watermark settings.</translation>
+        <translation locale="zh-Hant">無法載入浮水印設定。</translation>
+    </string>
+    <string name="gboard_watermark_master_title">
+        <translation locale="en">Enable keyboard watermark</translation>
+        <translation locale="zh-Hant">啟用鍵盤浮水印</translation>
+    </string>
+    <string name="gboard_watermark_master_summary">
+        <translation locale="en">Show the watermark overlay over the keyboard keys.</translation>
+        <translation locale="zh-Hant">在鍵盤按鍵上方顯示浮水印覆蓋層。</translation>
+    </string>
+    <string name="gboard_watermark_section_preview">
+        <translation locale="en">Live preview &amp; adjustments</translation>
+        <translation locale="zh-Hant">即時預覽與調整</translation>
+    </string>
+    <string name="gboard_watermark_preview_title">
+        <translation locale="en">Live keyboard preview</translation>
+        <translation locale="zh-Hant">即時鍵盤預覽</translation>
+    </string>
+    <string name="gboard_watermark_preview_dark">
+        <translation locale="en">Dark</translation>
+        <translation locale="zh-Hant">深色</translation>
+    </string>
+    <string name="gboard_watermark_preview_light">
+        <translation locale="en">Light</translation>
+        <translation locale="zh-Hant">淺色</translation>
+    </string>
+    <string name="gboard_watermark_preview_off_badge">
+        <translation locale="en">Watermark off</translation>
+        <translation locale="zh-Hant">浮水印已關閉</translation>
+    </string>
+    <string name="gboard_watermark_opacity_title">
+        <translation locale="en">Opacity (fade)</translation>
+        <translation locale="zh-Hant">不透明度（淡化）</translation>
+    </string>
+    <string name="gboard_watermark_scale_title">
+        <translation locale="en">Size</translation>
+        <translation locale="zh-Hant">大小</translation>
+    </string>
+    <string name="gboard_watermark_offset_x_title">
+        <translation locale="en">Horizontal position</translation>
+        <translation locale="zh-Hant">水平位置</translation>
+    </string>
+    <string name="gboard_watermark_offset_y_title">
+        <translation locale="en">Vertical position</translation>
+        <translation locale="zh-Hant">垂直位置</translation>
+    </string>
+    <string name="gboard_watermark_rotation_title">
+        <translation locale="en">Rotation</translation>
+        <translation locale="zh-Hant">旋轉角度</translation>
+    </string>
+    <string name="gboard_watermark_section_appearance">
+        <translation locale="en">Image &amp; style</translation>
+        <translation locale="zh-Hant">圖片與樣式</translation>
+    </string>
+    <string name="gboard_watermark_source_title">
+        <translation locale="en">Watermark image</translation>
+        <translation locale="zh-Hant">浮水印圖片</translation>
+    </string>
+    <string name="gboard_watermark_source_summary">
+        <translation locale="en">Choose the built-in Spidey dot emblem or an imported image.</translation>
+        <translation locale="zh-Hant">選擇內建蜘蛛人點陣標誌或匯入的自訂圖片。</translation>
+    </string>
+    <string name="gboard_watermark_source_spidey">
+        <translation locale="en">Spidey (Built-in)</translation>
+        <translation locale="zh-Hant">蜘蛛人（內建）</translation>
+    </string>
+    <string name="gboard_watermark_source_custom">
+        <translation locale="en">Custom image</translation>
+        <translation locale="zh-Hant">自訂圖片</translation>
+    </string>
+    <string name="gboard_watermark_import_title">
+        <translation locale="en">Import custom image</translation>
+        <translation locale="zh-Hant">匯入自訂圖片</translation>
+    </string>
+    <string name="gboard_watermark_import_replace_title">
+        <translation locale="en">Replace custom image</translation>
+        <translation locale="zh-Hant">更換自訂圖片</translation>
+    </string>
+    <string name="gboard_watermark_import_summary">
+        <translation locale="en">PNG, WebP, or JPEG up to 8 MB (transparent PNG recommended).</translation>
+        <translation locale="zh-Hant">支援 PNG、WebP 或 JPEG，上限 8 MB（建議使用透明背景 PNG）。</translation>
+    </string>
+    <string name="gboard_watermark_import_success">
+        <translation locale="en">Custom watermark imported.</translation>
+        <translation locale="zh-Hant">已匯入自訂浮水印。</translation>
+    </string>
+    <string name="gboard_watermark_import_failed">
+        <translation locale="en">Could not import this image.</translation>
+        <translation locale="zh-Hant">無法匯入此圖片。</translation>
+    </string>
+    <string name="gboard_watermark_remove_custom_title">
+        <translation locale="en">Remove custom image</translation>
+        <translation locale="zh-Hant">移除自訂圖片</translation>
+    </string>
+    <string name="gboard_watermark_remove_custom_summary">
+        <translation locale="en">Delete the imported image and switch back to Spidey.</translation>
+        <translation locale="zh-Hant">刪除已匯入的圖片並切換回內建蜘蛛人浮水印。</translation>
+    </string>
+    <string name="gboard_watermark_tint_title">
+        <translation locale="en">Tint color</translation>
+        <translation locale="zh-Hant">著色模式</translation>
+    </string>
+    <string name="gboard_watermark_tint_summary">
+        <translation locale="en">Auto adapts white on dark keys and dark gray on light keys.</translation>
+        <translation locale="zh-Hant">自動模式在深色鍵盤顯示白色，在淺色鍵盤顯示深灰色。</translation>
+    </string>
+    <string name="gboard_watermark_tint_auto">
+        <translation locale="en">Auto (Adaptive)</translation>
+        <translation locale="zh-Hant">自動（依主題適應）</translation>
+    </string>
+    <string name="gboard_watermark_tint_material_accent">
+        <translation locale="en">Material You accent</translation>
+        <translation locale="zh-Hant">Material You 主題強調色</translation>
+    </string>
+    <string name="gboard_watermark_tint_original">
+        <translation locale="en">Original colors</translation>
+        <translation locale="zh-Hant">保留原圖色彩</translation>
+    </string>
+    <string name="gboard_watermark_tint_spider_red">
+        <translation locale="en">Spider Red</translation>
+        <translation locale="zh-Hant">蜘蛛紅</translation>
+    </string>
+    <string name="gboard_watermark_tint_white">
+        <translation locale="en">White</translation>
+        <translation locale="zh-Hant">純白</translation>
+    </string>
+    <string name="gboard_watermark_tint_black">
+        <translation locale="en">Black</translation>
+        <translation locale="zh-Hant">純黑</translation>
+    </string>
+    <string name="gboard_watermark_tint_custom">
+        <translation locale="en">Custom hex color</translation>
+        <translation locale="zh-Hant">自訂色碼</translation>
+    </string>
+    <string name="gboard_watermark_tint_custom_dialog_title">
+        <translation locale="en">Custom tint color</translation>
+        <translation locale="zh-Hant">自訂浮水印顏色</translation>
+    </string>
+    <string name="gboard_watermark_tint_custom_invalid">
+        <translation locale="en">Enter a valid hex color such as #E53935.</translation>
+        <translation locale="zh-Hant">請輸入有效的十六進位色碼，例如 #E53935。</translation>
+    </string>
+    <string name="gboard_watermark_coverage_title">
+        <translation locale="en">Coverage area</translation>
+        <translation locale="zh-Hant">覆蓋範圍</translation>
+    </string>
+    <string name="gboard_watermark_coverage_summary">
+        <translation locale="en">Choose whether the watermark covers only the keys or also the toolbar strip.</translation>
+        <translation locale="zh-Hant">選擇浮水印僅覆蓋按鍵區域，或包含上方工具列。</translation>
+    </string>
+    <string name="gboard_watermark_coverage_keys_only">
+        <translation locale="en">Keys area only</translation>
+        <translation locale="zh-Hant">僅按鍵區域</translation>
+    </string>
+    <string name="gboard_watermark_coverage_full_keyboard">
+        <translation locale="en">Full keyboard</translation>
+        <translation locale="zh-Hant">整個鍵盤</translation>
+    </string>
+    <string name="gboard_watermark_section_actions">
+        <translation locale="en">Actions</translation>
+        <translation locale="zh-Hant">操作</translation>
+    </string>
+    <string name="gboard_watermark_reset_title">
+        <translation locale="en">Reset watermark adjustments</translation>
+        <translation locale="zh-Hant">重設浮水印調整</translation>
+    </string>
+    <string name="gboard_watermark_reset_summary">
+        <translation locale="en">Restore default opacity, size, position, rotation, tint, and coverage.</translation>
+        <translation locale="zh-Hant">恢復預設的不透明度、大小、位置、旋轉、著色與覆蓋範圍。</translation>
+    </string>
+    <string name="gboard_watermark_reset_confirm">
+        <translation locale="en">Reset all watermark appearance adjustments back to their defaults?</translation>
+        <translation locale="zh-Hant">確定要將所有浮水印外觀調整恢復為預設值嗎？</translation>
+    </string>
 </settings-text>

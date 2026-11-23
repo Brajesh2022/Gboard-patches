@@ -32,6 +32,7 @@ import dev.jason.gboardpatches.extension.webclipboard.WebClipboardPreferences;
 import dev.jason.gboardpatches.extension.writingtools.GboardAiWritingToolsSettings;
 import dev.jason.gboardpatches.extension.customaiwriter.GboardCustomAiWriterSettings;
 import dev.jason.gboardpatches.extension.keyboardnotes.GboardKeyboardNotesSettings;
+import dev.jason.gboardpatches.extension.keyboardwatermark.GboardKeyboardWatermarkSettings;
 import dev.jason.gboardpatches.extension.longpressemoji.GboardLongPressEmojiSettings;
 import dev.jason.gboardpatches.extension.zhuyinbottomrow.GboardZhuyinBottomRowWeightSettings;
 import dev.jason.gboardpatches.extension.settings.GboardPatchesSettings;
@@ -92,6 +93,9 @@ public final class GboardPatchesBackupManager {
                     "Custom AI Writing Tools", GboardCustomAiWriterSettings.PREF_FILE, null),
             new BackupModuleDescriptor("gboard-patches.keyboard-notes",
                     "Keyboard Notes", GboardKeyboardNotesSettings.PREF_FILE, null),
+            new BackupModuleDescriptor("gboard-patches.keyboard-watermark",
+                    "Keyboard Watermark", GboardKeyboardWatermarkSettings.PREF_FILE,
+                    GboardKeyboardWatermarkSettings::refreshRuntime),
             new BackupModuleDescriptor("gboard-patches.long-press-emoji-keys",
                     "Long-Press Emoji Keys", GboardLongPressEmojiSettings.PREF_FILE,
                     GboardLongPressEmojiSettings::refreshRuntime),

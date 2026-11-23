@@ -9,6 +9,9 @@ import dev.jason.gboardpatches.patches.gboard.features.keyboardnotes.gboardKeybo
 import dev.jason.gboardpatches.patches.gboard.features.keyboardnotes.gboardKeyboardNotesLifecyclePatch
 import dev.jason.gboardpatches.patches.gboard.features.keyboardnotes.gboardKeyboardNotesManifestPatch
 import dev.jason.gboardpatches.patches.gboard.features.keyboardnotes.gboardKeyboardNotesResourcePatch
+import dev.jason.gboardpatches.patches.gboard.features.keyboardwatermark.gboardKeyboardWatermarkFeatureMarkerPatch
+import dev.jason.gboardpatches.patches.gboard.features.keyboardwatermark.gboardKeyboardWatermarkLifecyclePatch
+import dev.jason.gboardpatches.patches.gboard.features.keyboardwatermark.gboardKeyboardWatermarkResourcePatch
 import dev.jason.gboardpatches.patches.gboard.features.editingaccesspoints.gboardEditingAccessPointsFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.editingaccesspoints.gboardEditingAccessPointsLifecyclePatch
 import app.morphe.patcher.patch.ResourcePatchBuilder
@@ -507,6 +510,24 @@ val gboardFrostedGlassPatch = gboardPublicResourcePatch(
 }
 
 @Suppress("unused")
+val gboardKeyboardWatermarkPatch = gboardPublicResourcePatch(
+    featureId = "keyboard_watermark",
+    name = "Keyboard Watermark",
+    description = "在鍵盤按鍵上方疊加可調整淡化、大小、位置與顏色的 Spidey 或自訂浮水印（預設關閉，可於設定中啟用）。\n" +
+        "Overlay a faded Spidey or custom watermark over keyboard keys with adjustable opacity, size, position, rotation, and tint (disabled by default in settings).",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_GBOARD)
+
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardKeyboardWatermarkFeatureMarkerPatch,
+        gboardKeyboardWatermarkResourcePatch,
+        gboardKeyboardWatermarkLifecyclePatch,
+    )
+}
+
+@Suppress("unused")
 val gboardAccessPointCountPatch = gboardPublicResourcePatch(
     featureId = "access_point_count",
     name = "Top Toolbar Item Count",
@@ -975,6 +996,7 @@ object GboardPublishedPatchCatalog {
         gboardAccessibilityLayoutPatch,
         gboardRoundedKeyboardPanelPatch,
         gboardFrostedGlassPatch,
+        gboardKeyboardWatermarkPatch,
         gboardAccessPointCountPatch,
         gboardCloseProactiveSuggestionsPatch,
         gboardCustomThemePatch,
