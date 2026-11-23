@@ -177,6 +177,10 @@ public final class GboardKeyboardWatermarkSettings {
         GboardKeyboardWatermarkRuntime.notifySettingsChanged();
     }
 
+    public static void refreshRuntime(Context ignoredContext) {
+        refreshRuntime();
+    }
+
     public static Snapshot snapshot(Context context) {
         return GboardPatchesSettings.readRuntimeSetting(
                 context,
