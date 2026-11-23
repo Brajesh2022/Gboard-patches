@@ -1633,6 +1633,42 @@
       ]
     },
     {
+      "feature_id": "keyboard_watermark",
+      "public_patch_name": "Keyboard Watermark",
+      "feature_marker": "dev.jason.gboardpatches.feature.keyboard_watermark",
+      "target_family_ids": [
+        "keyboard_watermark.lifecycle"
+      ],
+      "migration_scope": "version-sensitive",
+      "consumer_files": [
+        "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/keyboardwatermark/GboardKeyboardWatermarkFeatureMarkerPatch.kt",
+        "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/keyboardwatermark/GboardKeyboardWatermarkLifecyclePatch.kt",
+        "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/features/keyboardwatermark/GboardKeyboardWatermarkResourcePatch.kt",
+        "patches/src/main/kotlin/dev/jason/gboardpatches/patches/gboard/registry/GboardPatchRegistry.kt",
+        "patches/src/main/resources/keyboard-watermark/bboard_watermark_spidey.png"
+      ],
+      "contributions": [
+        {
+          "contribution_id": "keyboard_watermark.lifecycle",
+          "anchor_family_id": "dedicated_bytecode",
+          "phase": "dedicated",
+          "order": 1955,
+          "required_bindings": [
+            "editing_ap_onfinishinputview",
+            "editing_ap_onstartinputview",
+            "frosted_hidden",
+            "frosted_shown"
+          ],
+          "runtime_calls": [
+            "KEYBOARD_WATERMARK_RUNTIME_ON_WINDOW_SHOWN",
+            "KEYBOARD_WATERMARK_RUNTIME_ON_START_INPUT_VIEW",
+            "KEYBOARD_WATERMARK_RUNTIME_ON_FINISH_INPUT_VIEW",
+            "KEYBOARD_WATERMARK_RUNTIME_ON_WINDOW_HIDDEN"
+          ]
+        }
+      ]
+    },
+    {
       "feature_id": "keypress_haptics",
       "public_patch_name": "Keypress Vibration Intensity Control",
       "feature_marker": "dev.jason.gboardpatches.feature.keypress_haptics",
