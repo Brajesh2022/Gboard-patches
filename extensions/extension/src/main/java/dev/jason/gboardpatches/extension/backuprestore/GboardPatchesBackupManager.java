@@ -30,6 +30,7 @@ import dev.jason.gboardpatches.extension.symbolfooter.GboardSymbolFooterOrderSet
 import dev.jason.gboardpatches.extension.toprowswipe.GboardTopRowSwipeSettings;
 import dev.jason.gboardpatches.extension.webclipboard.WebClipboardPreferences;
 import dev.jason.gboardpatches.extension.writingtools.GboardAiWritingToolsSettings;
+import dev.jason.gboardpatches.extension.commactrl.GboardCommaCtrlSettings;
 import dev.jason.gboardpatches.extension.customaiwriter.GboardCustomAiWriterSettings;
 import dev.jason.gboardpatches.extension.keyboardnotes.GboardKeyboardNotesSettings;
 import dev.jason.gboardpatches.extension.keyboardwatermark.GboardKeyboardWatermarkSettings;
@@ -96,6 +97,9 @@ public final class GboardPatchesBackupManager {
             new BackupModuleDescriptor("gboard-patches.keyboard-watermark",
                     "Keyboard Watermark", GboardKeyboardWatermarkSettings.PREF_FILE,
                     GboardKeyboardWatermarkSettings::refreshRuntime),
+            new BackupModuleDescriptor("gboard-patches.comma-ctrl-key",
+                    "Comma Ctrl Key", GboardCommaCtrlSettings.PREF_FILE,
+                    GboardCommaCtrlSettings::refreshRuntime),
             new BackupModuleDescriptor("gboard-patches.long-press-emoji-keys",
                     "Long-Press Emoji Keys", GboardLongPressEmojiSettings.PREF_FILE,
                     GboardLongPressEmojiSettings::refreshRuntime),

@@ -76,6 +76,7 @@ import dev.jason.gboardpatches.patches.gboard.features.latinglobe.gboardLatinGlo
 import dev.jason.gboardpatches.patches.gboard.features.latinglobe.gboardLatinGlobeKeyIgnoreIntervalFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressemoji.gboardLongPressEmojiFeatureMarkerPatch
+import dev.jason.gboardpatches.patches.gboard.features.commactrl.gboardCommaCtrlKeyFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.manualincognito.gboardManualIncognitoFeatureMarkerPatch
 import dev.jason.gboardpatches.patches.gboard.features.manualincognito.gboardManualIncognitoLifecyclePatch
 import dev.jason.gboardpatches.patches.gboard.features.manualincognito.gboardManualIncognitoPolicyPatch
@@ -216,6 +217,22 @@ val gboardLongPressEmojiKeysPatch = gboardPublicResourcePatch(
     dependsOn(
         gboardPatchesSettingsPatch,
         gboardLongPressEmojiFeatureMarkerPatch,
+    )
+}
+
+@Suppress("unused")
+val gboardCommaCtrlKeyPatch = gboardPublicResourcePatch(
+    featureId = "comma_ctrl_key",
+    name = "Comma Ctrl Key",
+    description = "將逗號鍵長按選單替換為單次 CTRL 修飾鍵，按下 Z、Y、A、C、X、V 或任意鍵後自動還原為逗號\n" +
+        "Replace comma long-press options with a one-shot CTRL key for Ctrl+Z/Y/A/C/X/V or any shortcut, automatically returning to comma.",
+    default = true,
+) {
+    compatibleWith(COMPATIBILITY_GBOARD)
+
+    dependsOn(
+        gboardPatchesSettingsPatch,
+        gboardCommaCtrlKeyFeatureMarkerPatch,
     )
 }
 
@@ -979,6 +996,7 @@ object GboardPublishedPatchCatalog {
         gboardEnglishQwertySlideUppercaseTogglePatch,
         gboardLongPressQuickActionsPatch,
         gboardLongPressEmojiKeysPatch,
+        gboardCommaCtrlKeyPatch,
         gboardSpacebarLogoPatch,
         gboardManualIncognitoModePatch,
         gboardFloatingWebSearchPatch,

@@ -110,6 +110,10 @@ public final class GboardLongPressQuickActionsRuntime {
         if (service == null || event == null) {
             return false;
         }
+        if (dev.jason.gboardpatches.extension.commactrl.GboardCommaCtrlRuntime
+                .maybeHandleInputEvent(service, event)) {
+            return true;
+        }
         if (GboardGlobeDragRuntime.maybeHandleInputEvent(service, event)) {
             return true;
         }

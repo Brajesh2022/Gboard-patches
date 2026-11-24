@@ -57,6 +57,8 @@ public final class GboardPatchesFeatureAvailability {
             "dev.jason.gboardpatches.feature.bboard_branding";
     public static final String FEATURE_LONG_PRESS_QUICK_ACTIONS =
             "dev.jason.gboardpatches.feature.long_press_quick_actions";
+    public static final String FEATURE_COMMA_CTRL_KEY =
+            "dev.jason.gboardpatches.feature.comma_ctrl_key";
     public static final String FEATURE_ADVANCED_VOICE_TYPING =
             "dev.jason.gboardpatches.feature.advanced_voice_typing";
     public static final String FEATURE_BLUETOOTH_MICROPHONE =
