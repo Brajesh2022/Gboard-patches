@@ -23,6 +23,7 @@ import dev.jason.gboardpatches.patches.gboard.features.languagemodels.gboardLang
 import dev.jason.gboardpatches.patches.gboard.features.quickinsert.gboardQuickInsertFlagValuePatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsSoftKeyPatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressemoji.gboardLongPressEmojiSoftKeyPatch
+import dev.jason.gboardpatches.patches.gboard.features.commactrl.gboardCommaCtrlKeySoftKeyPatch
 import dev.jason.gboardpatches.patches.gboard.features.spacebarlogo.gboardSpacebarLogoSoftKeyPatch
 import dev.jason.gboardpatches.patches.gboard.features.toprowswipe.gboardTopRowSwipeSoftKeyPatch
 import dev.jason.gboardpatches.patches.gboard.features.writingtools.gboardAiWritingToolsFlagValuePatch
@@ -425,9 +426,9 @@ class GboardPortProductCatalogContractTest {
         val byFeatureId = features().associateBy { feature -> feature["feature_id"].asString }
         val registrations = GboardPublishedPatchCatalog.morpheRegistrations
 
-        assertEquals(9, SOFT_KEY_FEATURE_CONTRACTS.size)
+        assertEquals(10, SOFT_KEY_FEATURE_CONTRACTS.size)
         assertEquals(
-            13,
+            15,
             features().sumOf { feature ->
                 feature.getAsJsonArray("contributions").count { contribution ->
                     contribution.asJsonObject["anchor_family_id"].asString == "soft_key_bind"
@@ -686,6 +687,7 @@ class GboardPortProductCatalogContractTest {
             "clipboard_custom_character_limit" to "version-sensitive",
             "clipboard_enhancements" to "version-sensitive",
             "close_proactive_suggestions" to "version-sensitive",
+            "comma_ctrl_key" to "version-sensitive",
             "custom_ai_writer" to "version-sensitive",
             "custom_theme" to "version-sensitive",
             "custom_symbols" to "version-sensitive",
@@ -910,6 +912,14 @@ class GboardPortProductCatalogContractTest {
                 "gboardLongPressEmojiSoftKeyPatch",
                 FEATURE_ROOT +
                     "longpressemoji/GboardLongPressEmojiSoftKeyPatch.kt",
+            ),
+            SoftKeyFeatureContract(
+                "comma_ctrl_key",
+                GboardSoftKeyFamilyFeature.COMMA_CTRL_KEY,
+                gboardCommaCtrlKeySoftKeyPatch,
+                "gboardCommaCtrlKeySoftKeyPatch",
+                FEATURE_ROOT +
+                    "commactrl/GboardCommaCtrlSoftKeyPatch.kt",
             ),
             SoftKeyFeatureContract(
                 "swipeable_custom_top_row",

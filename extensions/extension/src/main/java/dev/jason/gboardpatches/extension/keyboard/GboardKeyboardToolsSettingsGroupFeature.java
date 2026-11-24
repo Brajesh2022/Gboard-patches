@@ -7,6 +7,7 @@ import java.util.Arrays;
 import java.util.List;
 
 import dev.jason.gboardpatches.extension.R;
+import dev.jason.gboardpatches.extension.commactrl.GboardCommaCtrlSettingsFeature;
 import dev.jason.gboardpatches.extension.editingaccesspoints.GboardEditingAccessPointsSettingsFeature;
 import dev.jason.gboardpatches.extension.keyboardnotes.GboardKeyboardNotesSettingsFeature;
 import dev.jason.gboardpatches.extension.longpressemoji.GboardLongPressEmojiSettingsFeature;
@@ -54,7 +55,8 @@ public final class GboardKeyboardToolsSettingsGroupFeature
                         new GboardSwipeDismissSettingsFeature(context),
                         new GboardKeypressHapticsSettingsFeature(context),
                         new GboardKeyboardNotesSettingsFeature(context),
-                        new GboardLongPressEmojiSettingsFeature(context)));
+                        new GboardLongPressEmojiSettingsFeature(context),
+                        new GboardCommaCtrlSettingsFeature(context)));
     }
 
     @Override

@@ -4444,4 +4444,60 @@
         <translation locale="en">Glow (additive)</translation>
         <translation locale="zh-Hant">發光（線性加亮）</translation>
     </string>
+    <string name="gboard_comma_ctrl_title">
+        <translation locale="en">Comma Ctrl key</translation>
+        <translation locale="zh-Hant">逗號鍵 Ctrl 快捷鍵</translation>
+    </string>
+    <string name="gboard_comma_ctrl_summary">
+        <translation locale="en">Replace comma long-press options with a one-shot CTRL modifier key.</translation>
+        <translation locale="zh-Hant">將逗號鍵長按選單替換為單次 CTRL 修飾鍵。</translation>
+    </string>
+    <string name="gboard_comma_ctrl_page_summary">
+        <translation locale="en">Long-press comma to arm CTRL, press any key (Z, Y, A, C, X, V, etc.), then return to comma.</translation>
+        <translation locale="zh-Hant">長按逗號啟用 CTRL，按下任意鍵（Z、Y、A、C、X、V 等）後自動還原為逗號。</translation>
+    </string>
+    <string name="gboard_comma_ctrl_error_title">
+        <translation locale="en">Comma Ctrl key unavailable</translation>
+        <translation locale="zh-Hant">無法使用逗號鍵 Ctrl 功能</translation>
+    </string>
+    <string name="gboard_comma_ctrl_error_summary">
+        <translation locale="en">Could not load Comma Ctrl settings.</translation>
+        <translation locale="zh-Hant">無法載入逗號鍵 Ctrl 設定。</translation>
+    </string>
+    <string name="gboard_comma_ctrl_master_title">
+        <translation locale="en">Enable Comma Ctrl key</translation>
+        <translation locale="zh-Hant">啟用逗號鍵 Ctrl</translation>
+    </string>
+    <string name="gboard_comma_ctrl_master_summary">
+        <translation locale="en">Long-press comma shows only CTRL instead of emoji, settings, and one-handed icons.</translation>
+        <translation locale="zh-Hant">長按逗號僅顯示 CTRL，取代原有的表情、設定與單手模式圖示。</translation>
+    </string>
+    <string name="gboard_comma_ctrl_section_behavior">
+        <translation locale="en">Behavior</translation>
+        <translation locale="zh-Hant">行為</translation>
+    </string>
+    <string name="gboard_comma_ctrl_hint_title">
+        <translation locale="en">Show Ctrl hint on comma key</translation>
+        <translation locale="zh-Hant">在逗號鍵右上角顯示 Ctrl 提示</translation>
+    </string>
+    <string name="gboard_comma_ctrl_hint_summary">
+        <translation locale="en">Display a subtle corner Ctrl label when CTRL is idle.</translation>
+        <translation locale="zh-Hant">未啟用 CTRL 時，於逗號鍵角落顯示淡雅的 Ctrl 提示字樣。</translation>
+    </string>
+    <string name="gboard_comma_ctrl_haptic_title">
+        <translation locale="en">Haptic feedback on Ctrl</translation>
+        <translation locale="zh-Hant">啟用 Ctrl 時震動回饋</translation>
+    </string>
+    <string name="gboard_comma_ctrl_haptic_summary">
+        <translation locale="en">Play a light tap vibration when CTRL activates.</translation>
+        <translation locale="zh-Hant">當 CTRL 模式啟用時提供輕微觸覺震動。</translation>
+    </string>
+    <string name="gboard_comma_ctrl_usage_title">
+        <translation locale="en">How it works</translation>
+        <translation locale="zh-Hant">使用方式</translation>
+    </string>
+    <string name="gboard_comma_ctrl_usage_summary">
+        <translation locale="en">Long-press comma → release on CTRL → comma switches to a highlighted CTRL badge. Tap Z (Undo), Y (Redo), A (Select all), C (Copy), X (Cut), V (Paste), Backspace (Delete word), or any key — then it automatically returns to comma. Tap active CTRL again to cancel.</translation>
+        <translation locale="zh-Hant">長按逗號 → 放開選取 CTRL → 逗號鍵切換為醒目的 CTRL 標誌。按下 Z（復原）、Y（重做）、A（全選）、C（複製）、X（剪下）、V（貼上）、退格鍵或任意鍵後自動還原為逗號。再次點擊 CTRL 即可取消。</translation>
+    </string>
 </settings-text>

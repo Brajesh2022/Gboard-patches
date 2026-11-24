@@ -18,6 +18,8 @@ import dev.jason.gboardpatches.patches.gboard.features.advancedvoice.gboardAdvan
 import dev.jason.gboardpatches.patches.gboard.features.advancedvoice.gboardAdvancedVoiceFlagValuePatch
 import dev.jason.gboardpatches.patches.gboard.features.englishqwerty.gboardEnglishQwertyPointerPatch
 import dev.jason.gboardpatches.patches.gboard.features.englishqwerty.gboardEnglishQwertySoftKeyPatch
+import dev.jason.gboardpatches.patches.gboard.features.commactrl.gboardCommaCtrlKeyLifecyclePatch
+import dev.jason.gboardpatches.patches.gboard.features.commactrl.gboardCommaCtrlKeySoftKeyPatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsInputEventPatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsGesturePatch
 import dev.jason.gboardpatches.patches.gboard.features.longpressquickactions.gboardLongPressQuickActionsPointerOwnerPatch
@@ -142,6 +144,20 @@ internal object GboardContributionWiring {
             },
             unit("long_press_emoji_keys.pointer") {
                 arrayOf(gboardLongPressEmojiPointerOwnerPatch)
+            },
+        ),
+        "comma_ctrl_key" to listOf(
+            unit(
+                "comma_ctrl_key.soft_key",
+                "comma_ctrl_key.soft_key_after",
+            ) {
+                arrayOf(gboardCommaCtrlKeySoftKeyPatch)
+            },
+            unit("comma_ctrl_key.input_event") {
+                arrayOf(gboardLongPressQuickActionsInputEventPatch)
+            },
+            unit("comma_ctrl_key.lifecycle") {
+                arrayOf(gboardCommaCtrlKeyLifecyclePatch)
             },
         ),
         "rounded_keyboard_panel" to listOf(
