@@ -193,12 +193,12 @@ val generateGboardVersionBindings = tasks.register<GenerateTargetBindingsTask>(
 
 patches {
     about {
-        name = "Gboard Patches"
-        description = "Morphe patches for Gboard."
-        source = "https://github.com/jasonwu1994/gboard-patches"
-        author = "Jason Wu"
-        contact = "https://github.com/jasonwu1994/gboard-patches/issues"
-        website = "https://github.com/jasonwu1994/gboard-patches"
+        name = "Bboard Patches"
+        description = "Morphe patches that turn Gboard into Bboard — with Custom AI Writing Tools, Keyboard Notes, Long-Press Emoji Keys, Keyboard Watermark, Bboard branding, and upstream Gboard enhancements."
+        source = "https://github.com/Brajesh2022/Gboard-patches"
+        author = "Brajesh (based on Gboard Patches by Jason Wu)"
+        contact = "https://github.com/Brajesh2022/Gboard-patches/issues"
+        website = "https://github.com/Brajesh2022/Gboard-patches"
         license = "GPLv3"
     }
 }

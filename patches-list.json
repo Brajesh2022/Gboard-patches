@@ -62,6 +62,18 @@
       "options": []
     },
     {
+      "name": "Bboard Branding",
+      "description": "將 App 名稱設為 Bboard、套用 Bboard 四色圖示，並在初次安裝時自動套用預設設定\nSet the app display name to Bboard, apply the Bboard 4-color launcher icon, and seed bundled default settings once on fresh install.",
+      "use": true,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.google.android.inputmethod.latin": [
+          "18.5.4.993608717-release-arm64-v8a"
+        ]
+      },
+      "options": []
+    },
+    {
       "name": "Change emoji size",
       "description": "變更表情符號大小\nChange emoji size.",
       "use": true,
@@ -100,6 +112,18 @@
     {
       "name": "Close Proactive Suggestions",
       "description": "在主動建議列顯示關閉按鈕\nShow a dismiss button in the proactive suggestions bar.",
+      "use": true,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.google.android.inputmethod.latin": [
+          "18.5.4.993608717-release-arm64-v8a"
+        ]
+      },
+      "options": []
+    },
+    {
+      "name": "Custom AI Writing Tools",
+      "description": "使用自己的 Gemini API 金鑰與自訂系統提示詞，在鍵盤上直接進行文法、拼字與改寫。\nUse your own Gemini API key and customizable system prompts for inline grammar, spelling, and rewriting right from the keyboard.",
       "use": true,
       "dependencies": [],
       "compatiblePackages": {
@@ -338,6 +362,30 @@
       "options": []
     },
     {
+      "name": "Keyboard Notes",
+      "description": "在鍵盤內新增可永久保存、直接編輯與一鍵插入的極簡筆記面板。\nAdd a persistent, directly editable minimalist Notes panel right inside Gboard.",
+      "use": true,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.google.android.inputmethod.latin": [
+          "18.5.4.993608717-release-arm64-v8a"
+        ]
+      },
+      "options": []
+    },
+    {
+      "name": "Keyboard Watermark",
+      "description": "在鍵盤按鍵上方疊加可調整淡化、大小、位置與顏色的 Spidey 或自訂浮水印（預設關閉，可於設定中啟用）。\nOverlay a faded Spidey or custom watermark over keyboard keys with adjustable opacity, size, position, rotation, and tint (disabled by default in settings).",
+      "use": true,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.google.android.inputmethod.latin": [
+          "18.5.4.993608717-release-arm64-v8a"
+        ]
+      },
+      "options": []
+    },
+    {
       "name": "Keypress Vibration Intensity Control",
       "description": "將按鍵震動由持續時間改為力度控制。\nControl keypress vibration intensity instead of duration.",
       "use": true,
@@ -364,6 +412,18 @@
     {
       "name": "Long-Press Editing Shortcuts",
       "description": "在英文 QWERTY 與注音鍵盤加入全選、復原、複製、剪下、貼上與重做長按快捷鍵\nAdd Select all, Undo, Copy, Cut, Paste, and Redo long-press shortcuts to English QWERTY and Zhuyin.",
+      "use": true,
+      "dependencies": [],
+      "compatiblePackages": {
+        "com.google.android.inputmethod.latin": [
+          "18.5.4.993608717-release-arm64-v8a"
+        ]
+      },
+      "options": []
+    },
+    {
+      "name": "Long-Press Emoji Keys",
+      "description": "在 A–M 鍵右上角顯示 Material 主題配色的自訂表情符號，並於長按時優先輸入\nShow customizable Material-themed emojis on keys A–M and trigger them first on long press.",
       "use": true,
       "dependencies": [],
       "compatiblePackages": {
