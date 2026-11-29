@@ -1,29 +1,63 @@
-<h1 align="center">Gboard Patches</h1>
+<h1 align="center">Bboard</h1>
 
 <p align="center">
-  Morphe patches for Gboard with a mix of global improvements and Taiwan-focused enhancements.
+  Morphe patch bundle that transforms Gboard into <strong>Bboard</strong> — adding Custom AI Writing Tools, AI Vocabulary, Keyboard Notes, Long-Press Emoji Keys, Keyboard Watermark, Bboard branding, and curated defaults on top of upstream Gboard Patches.
 </p>
 
 <p align="center">
-  <a href="https://github.com/jasonwu1994/Gboard-patches/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/jasonwu1994/Gboard-patches?display_name=tag&label=Release&style=for-the-badge"></a>
-  <a href="https://github.com/jasonwu1994/Gboard-patches"><img alt="Total downloads" src="https://img.shields.io/github/downloads/jasonwu1994/Gboard-patches/total?label=Downloads&style=for-the-badge"></a>
-  <a href="https://morphe.software/add-source?github=jasonwu1994/Gboard-patches"><img alt="Add to Morphe" src="https://img.shields.io/badge/Morphe-Add%20Source-00A8FF?style=for-the-badge"></a>
-  <a href="https://github.com/jasonwu1994/Gboard-patches"><img alt="GitHub stars" src="https://img.shields.io/github/stars/jasonwu1994/Gboard-patches?style=social"></a>
-</p>
-
-<p align="center">
-  <a href="https://ko-fi.com/jasonwu1994"><img height="40" alt="Buy me a coffee on Ko-fi" src="https://storage.ko-fi.com/cdn/kofi5.png?v=3"></a>
+  <a href="https://github.com/Brajesh2022/Gboard-patches/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/Brajesh2022/Gboard-patches?display_name=tag&label=Release&style=for-the-badge"></a>
+  <a href="https://github.com/Brajesh2022/Gboard-patches"><img alt="Total downloads" src="https://img.shields.io/github/downloads/Brajesh2022/Gboard-patches/total?label=Downloads&style=for-the-badge"></a>
+  <a href="https://morphe.software/add-source?github=Brajesh2022/Gboard-patches"><img alt="Add to Morphe" src="https://img.shields.io/badge/Morphe-Add%20Source-00A8FF?style=for-the-badge"></a>
+  <a href="https://github.com/Brajesh2022/Gboard-patches"><img alt="GitHub stars" src="https://img.shields.io/github/stars/Brajesh2022/Gboard-patches?style=social"></a>
 </p>
 
 ## Overview
 
-Gboard Patches is a public Morphe source for a curated set of Gboard enhancements, including both global usability improvements and Taiwan-focused features for local input habits and day-to-day use.
+**Bboard** is a custom Morphe patch source built on top of [jasonwu1994/Gboard-patches](https://github.com/jasonwu1994/Gboard-patches). Applying this patch bundle to a stock Gboard APK turns it into **Bboard** — complete with the 4-color Bboard shield icon, Material You monochrome icon, one-time curated default settings on fresh install, exclusive productivity and AI tools, and all upstream Gboard enhancements.
+
+- **Target Gboard version:** `18.5.4.993608717-release-arm64-v8a`
+- **Coexistence:** Installs cleanly alongside official Gboard when `Package Rename` is enabled (default).
+- **Upstream sync:** Regularly synced with `jasonwu1994/Gboard-patches` so you get both Bboard exclusives and the latest upstream features and fixes.
 
 ## Included Patches
 
+### Bboard Exclusive Features
+
+Features built specifically for Bboard on top of upstream Gboard Patches.
+
+<details>
+  <summary><code>Bboard Branding</code></summary>
+
+  Turns Gboard into **Bboard**: sets the app display name to `Bboard` (coexisting cleanly with `Package Rename`), replaces launcher icons with the 4-color `B` shield icon (including legacy circular mipmaps and Android 13+ Material You monochrome icon), and seeds a sanitized curated preset of default settings once on fresh install. You can also re-apply the preset anytime via **Patches &gt; Backup &amp; Restore &gt; Restore Bboard defaults**.
+</details>
+
+<details>
+  <summary><code>Custom AI Writing Tools</code></summary>
+
+  Bring your own API key (Gemini, Groq, OpenRouter, or any OpenAI-compatible endpoint) with customizable, reorderable writing prompts directly inside the keyboard. Includes an inline diff highlighter, Undo support, optional thinking control, and a floating Material 3 **AI Vocabulary** sheet with draggable selection handles, floating Cut/Copy/Paste/Select All pill, and seamless integration with Keyboard Notes.
+</details>
+
+<details>
+  <summary><code>Keyboard Notes</code></summary>
+
+  Adds a persistent, directly editable Material 3 **Notes** panel and floating in-IME note editor right inside the keyboard. Save, pin, search, edit, and insert snippets with one tap without leaving your current app.
+</details>
+
+<details>
+  <summary><code>Long-Press Emoji Keys</code></summary>
+
+  Customize up to 16 letter keys (`A–L`, `Z–M`) with a primary emoji plus multi-emoji swipe variants. Displays Material You tinted hints in the top-right corner of each keycap and configures easily via an interactive mini-keyboard mapper in settings.
+</details>
+
+<details>
+  <summary><code>Keyboard Watermark</code></summary>
+
+  Overlays a subtle Spidey or custom imported image watermark over the keyboard with live preview and controls for opacity, scale, X/Y offset, rotation, tint, coverage (keys only or full keyboard), and Blend Modes (Normal, Screen, Overlay, Soft light, Multiply, Glow). Disabled by default in settings until turned on.
+</details>
+
 ### Project-Built Features
 
-Features designed and built by this project rather than simply unlocking an existing Gboard flag.
+Features designed and built by upstream Gboard Patches rather than simply unlocking an existing Gboard flag.
 
 <details>
   <summary><code>Dictionaries &amp; Predictions</code></summary>
@@ -34,13 +68,13 @@ Features designed and built by this project rather than simply unlocking an exis
 <details>
   <summary><code>Clipboard Enhancements</code></summary>
 
-  Lets you enhance clipboard retention time, item count limits, preview lines, countdown and creation-time labels, order index, grid columns, and optionally render only the first 1,000 characters on each clipboard card.
+  Lets you enhance clipboard retention time, item count limits, preview lines, countdown and creation-time labels, order index, grid columns, an optional Select All button in clipboard edit mode (with optional pinned-clip exclusion), and optionally render only the first 1,000 characters on each clipboard card.
 </details>
 
 <details>
   <summary><code>Web Clipboard</code></summary>
 
-  Hosts a phone-powered Web Clipboard portal that lets desktop browsers sync with Gboard over the same LAN, with a pairing code gate and an optional Quick Settings Tile.
+  Hosts a phone-powered Web Clipboard portal that lets desktop browsers sync text, images, and screenshots bidirectionally with Gboard over the same LAN, with a pairing code gate, fullscreen image lightbox viewer, and an optional Quick Settings Tile.
 
   Preview:
 
@@ -59,7 +93,7 @@ Features designed and built by this project rather than simply unlocking an exis
 <details>
   <summary><code>Custom Theme</code></summary>
 
-Import custom ZIP themes and beautiful themes from the official Rboard repository.
+  Import custom ZIP themes and themes from the official Rboard repository.
 </details>
 
 <details>
@@ -77,14 +111,19 @@ Import custom ZIP themes and beautiful themes from the official Rboard repositor
 <details>
   <summary><code>Long-Press Editing Shortcuts</code></summary>
 
-  Add Select all, Undo, Copy, Cut, Paste, and Redo long-press shortcuts to English QWERTY and Zhuyin, with an optional globe-key drag gesture that follows the same physical key positions across supported alphabet layouts.
+  Add Select all, Undo, Copy, Cut, Paste, and Redo long-press shortcuts to English QWERTY and Zhuyin, with configurable shortcut placement and an optional globe-key drag gesture that follows the same physical key positions across supported alphabet layouts.
 </details>
 
 <details>
   <summary><code>Toolbar Editing Buttons</code></summary>
 
-  Add Select All, Copy, Cut and Paste to the menu. Drag them to the top toolbar and
-  use them with different keyboard languages in supported editors.
+  Add Select All, Copy, Cut, Paste, Forward Delete, Paste as plain text, Home, End, Tab, and Left/Right/Up/Down arrow buttons to the menu. Drag them to the top toolbar and use them with different keyboard languages in supported editors.
+</details>
+
+<details>
+  <summary><code>Shift + Backspace Forward Delete</code></summary>
+
+  Hold Shift and press Backspace to forward-delete characters ahead of the cursor.
 </details>
 
 <details>
@@ -120,7 +159,7 @@ Import custom ZIP themes and beautiful themes from the official Rboard repositor
 <details>
   <summary><code>G Logo on Spacebar</code></summary>
 
-  Show a built-in icon or your own PNG, WebP, or JPEG on the spacebar. Keep its original colors or choose a single color, adjust its size, and include imported images in settings backups.
+  Show a built-in icon or your own PNG, WebP, or JPEG on the spacebar. Keep its original colors or choose a single color, adjust its percentage size, and include imported images in settings backups.
 </details>
 
 <details>
@@ -136,17 +175,16 @@ Import custom ZIP themes and beautiful themes from the official Rboard repositor
 </details>
 
 <details>
-  <summary><code>Emojis, stickers & GIFs Tab Order</code></summary>
+  <summary><code>Emojis, stickers &amp; GIFs Tab Order</code></summary>
 
-Customize the bottom tab order in Gboard's Emojis, stickers & GIFs panel with drag-and-drop reordering.
+  Customize the bottom tab order in Gboard's Emojis, stickers &amp; GIFs panel with drag-and-drop reordering.
 </details>
 
 <details>
   <summary><code>Backup &amp; Restore</code></summary>
 
-  Exports all Gboard Patches settings to a portable JSON backup and restores only the modules you select, with per-module and per-key results. It also exports, compares, and restores Gboard's raw PB/XML flag-store files.
+  Exports all Patches settings to a portable JSON backup and restores only the modules you select, with per-module and per-key results. Also supports exporting/importing Gboard's own personal data (learned words, personal dictionary, custom themes, pinned clipboard items, and settings) as a ZIP archive, restoring Bboard's bundled default preset, and exporting/comparing/restoring Gboard's raw PB/XML flag-store files.
 </details>
-
 
 ### Gboard Feature Unlocks
 
@@ -167,7 +205,7 @@ Features already present in Gboard that are exposed by enabling hidden settings,
 <details>
   <summary><code>Advanced Voice Typing</code></summary>
 
-  Enable Advanced Voice Typing with automatic punctuation, and separately enable automatic punctuation for Traditional Chinese voice typing, which does not support Advanced Voice Typing.
+  Enable Advanced Voice Typing with automatic punctuation, Rambler Auto Stop, and separately enable automatic punctuation for Traditional Chinese voice typing, which does not support Advanced Voice Typing.
 </details>
 
 <details>
@@ -239,13 +277,13 @@ Features already present in Gboard that are exposed by enabling hidden settings,
 <details>
   <summary><code>Quick Insert</code></summary>
 
-Enables the Quick Insert panel and toolbar access point.
+  Enables the Quick Insert panel and toolbar access point.
 </details>
 
 <details>
   <summary><code>Close Proactive Suggestions</code></summary>
 
-Shows a dismiss button in the proactive suggestions bar.
+  Shows a dismiss button in the proactive suggestions bar.
 </details>
 
 <details>
@@ -281,7 +319,7 @@ Shows a dismiss button in the proactive suggestions bar.
 <details>
   <summary><code>Package Rename</code></summary>
 
-  Renames the patched package so it can be installed alongside the official Gboard app.
+  Renames the patched package to a configurable package name and optional custom display name so Bboard can be installed alongside the official Gboard app.
 </details>
 
 ### Taiwan-focused Features
@@ -308,10 +346,18 @@ Features tailored to Traditional Chinese and Zhuyin input workflows.
 
 ## Install
 
-Add this repository as a Morphe source:
+Turn stock Gboard into **Bboard** using Morphe:
 
-- [Open in Morphe](https://morphe.software/add-source?github=jasonwu1994/Gboard-patches)
-- Or manually add `https://github.com/jasonwu1994/Gboard-patches`
+1. Add this repository as a Morphe source:
+   - [Open in Morphe](https://morphe.software/add-source?github=Brajesh2022/Gboard-patches)
+   - Or manually add `https://github.com/Brajesh2022/Gboard-patches`
+   - *(Alternatively, download the latest `.mpp` bundle directly from [Releases](https://github.com/Brajesh2022/Gboard-patches/releases/latest) or GitHub Actions artifacts and load it in Morphe.)*
+2. Select a standalone APK of **Gboard `18.5.4.993608717-release-arm64-v8a`**.
+3. Keep the default patches enabled:
+   - **`Bboard Branding`** renames the app to **Bboard**, applies the Bboard icons, and seeds the curated default settings once on fresh install.
+   - **`Package Rename`** lets Bboard install side-by-side with official Gboard (leave enabled for coexistence, or configure its package option if you prefer a different package ID).
+4. Patch, install the generated **Bboard** APK, and enable **Bboard** in **Android Settings → System → Keyboard → On-screen keyboard**.
+5. Open **Bboard Settings → Patches** to customize AI keys/prompts, Keyboard Notes, Long-Press Emoji Keys, Keyboard Watermark, and all upstream patches.
 
 ## Build
 
@@ -320,24 +366,32 @@ Before running Gradle locally, authenticate to Morphe's GitHub Packages registry
 - `gpr.user` and `gpr.key` in `~/.gradle/gradle.properties`
 - `GITHUB_ACTOR` and `GITHUB_TOKEN` as environment variables
 
-Build the Android patch bundle:
+Run all unit/contract tests and build the Android patch bundle:
+
+```bash
+./gradlew :extensions:extension:testDebugUnitTest :patches:test :patches:buildAndroid
+```
+
+On Windows PowerShell:
 
 ```powershell
-.\gradlew.bat :patches:buildAndroid
+.\gradlew.bat :extensions:extension:testDebugUnitTest :patches:test :patches:buildAndroid
 ```
 
 Regenerate patch metadata:
 
-```powershell
-.\gradlew.bat generatePatchesList
+```bash
+./gradlew generatePatchesList
 ```
 
 Generated outputs:
 
-- `patches/build/libs/*.mpp`
+- `patches/build/libs/patches-*.mpp`
 - `patches-list.json`
 - `patches-bundle.json`
 
-## License
+## Credits & License
 
-Released under the [GNU General Public License v3.0](LICENSE).
+- Built on top of **[Gboard Patches](https://github.com/jasonwu1994/Gboard-patches)** by **Jason Wu** (`jasonwu1994`).
+- Compatible with **Morphe** (see [NOTICE](NOTICE)).
+- Released under the [GNU General Public License v3.0](LICENSE).

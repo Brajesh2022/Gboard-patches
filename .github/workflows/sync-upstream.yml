@@ -14,6 +14,8 @@ jobs:
       pull-requests: write
       packages: read
     runs-on: ubuntu-latest
+    env:
+      GH_REPO: ${{ github.repository }}
     steps:
       - name: Checkout default branch
         uses: actions/checkout@v7
@@ -74,8 +76,8 @@ jobs:
             CONFLICTS=$(git diff --name-only --diff-filter=U | tr '\n' ',' | sed 's/,$//')
             echo "conflicted_files=$CONFLICTS" >> "$GITHUB_OUTPUT"
             git merge --abort
-            # Push upstream/main directly onto sync branch so GitHub displays the conflicted PR diff cleanly.
-            git checkout -B "$SYNC_BRANCH" upstream/main
+            # Push upstream/main directly onto sync branch without tracking upstream so GitHub displays the conflicted PR diff cleanly on this fork.
+            git checkout --no-track -B "$SYNC_BRANCH" upstream/main
             git push --force origin "$SYNC_BRANCH"
           fi
 
@@ -85,13 +87,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          REPO="${{ github.repository }}"
           SYNC_BRANCH="sync/upstream-main"
           UPSTREAM_SHA="${{ steps.check.outputs.upstream_sha }}"
           COMMIT_COUNT="${{ steps.check.outputs.commit_count }}"
           CONFLICT="${{ steps.merge.outputs.conflict }}"
           CONFLICT_FILES="${{ steps.merge.outputs.conflicted_files }}"
 
-          EXISTING_PR=$(gh pr list --head "$SYNC_BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          EXISTING_PR=$(gh pr list -R "$REPO" --head "$SYNC_BRANCH" --base main --state open --json number --jq '.[0].number // empty')
 
           if [ "$CONFLICT" = "true" ]; then
             TITLE="chore(sync): upstream update ($UPSTREAM_SHA) [CONFLICT]"
@@ -114,11 +117,11 @@ jobs:
           fi
 
           if [ -z "$EXISTING_PR" ]; then
-            PR_URL=$(gh pr create --base main --head "$SYNC_BRANCH" --title "$TITLE" --body "$BODY")
-            PR_NUMBER=$(gh pr view "$PR_URL" --json number --jq '.number')
+            PR_URL=$(gh pr create -R "$REPO" --base main --head "$SYNC_BRANCH" --title "$TITLE" --body "$BODY")
+            PR_NUMBER=$(gh pr view "$PR_URL" -R "$REPO" --json number --jq '.number')
           else
             PR_NUMBER="$EXISTING_PR"
-            gh pr edit "$PR_NUMBER" --title "$TITLE" --body "$BODY"
+            gh pr edit "$PR_NUMBER" -R "$REPO" --title "$TITLE" --body "$BODY"
           fi
           echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
 
@@ -146,7 +149,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           PR_NUMBER="${{ steps.pr.outputs.pr_number }}"
-          gh pr merge "$PR_NUMBER" --merge --delete-branch
+          gh pr merge "$PR_NUMBER" -R "${{ github.repository }}" --merge --delete-branch
           echo "Auto-merged PR #$PR_NUMBER cleanly into main!"
 
       - name: Comment if tests failed after clean git merge
@@ -155,5 +158,5 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           PR_NUMBER="${{ steps.pr.outputs.pr_number }}"
-          gh pr comment "$PR_NUMBER" --body "Git merge succeeded without conflicts, **but Gradle tests/build failed** (for example, upstream updated Gboard version bindings or snapshot tests). Leaving PR open for manual review."
+          gh pr comment "$PR_NUMBER" -R "${{ github.repository }}" --body "Git merge succeeded without conflicts, **but Gradle tests/build failed** (for example, upstream updated Gboard version bindings or snapshot tests). Leaving PR open for manual review."
           exit 1
