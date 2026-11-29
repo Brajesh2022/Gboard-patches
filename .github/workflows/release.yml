@@ -43,12 +43,6 @@ jobs:
         env:
           REPO_SLUG: ${{ github.repository }}
         run: |
-          $tag = $env:GITHUB_REF_NAME
-          if (-not $tag.StartsWith("v")) {
-              throw "Release tag must start with 'v'."
-          }
-
-          $expectedVersion = $tag.Substring(1)
           $gradleText = Get-Content -LiteralPath "gradle.properties" -Raw
           $match = [regex]::Match($gradleText, '(?m)^\s*version\s*=\s*([^\r\n#]+?)\s*$')
           if (-not $match.Success) {
@@ -56,6 +50,15 @@ jobs:
           }
 
           $actualVersion = $match.Groups[1].Value.Trim()
+          $tag = $env:GITHUB_REF_NAME
+          if ($env:GITHUB_EVENT_NAME -eq "workflow_dispatch" -and -not $tag.StartsWith("v")) {
+              $tag = "v$actualVersion"
+          }
+          if (-not $tag.StartsWith("v")) {
+              throw "Release tag must start with 'v'."
+          }
+
+          $expectedVersion = $tag.Substring(1)
           if ($actualVersion -ne $expectedVersion) {
               throw "Tag version '$expectedVersion' does not match gradle.properties version '$actualVersion'."
           }
@@ -75,6 +78,7 @@ jobs:
           }
 
           "version=$actualVersion" >> $env:GITHUB_OUTPUT
+          "tag=$tag" >> $env:GITHUB_OUTPUT
 
       - name: Prepare release notes
         shell: pwsh
@@ -82,15 +86,16 @@ jobs:
           $bundle = Get-Content -LiteralPath "patches-bundle.json" -Raw | ConvertFrom-Json
           $notes = [string]$bundle.description
           if ([string]::IsNullOrWhiteSpace($notes)) {
-              $notes = "Public mirror release for $env:GITHUB_REF_NAME."
+              $notes = "Bboard patch bundle ${{ steps.metadata.outputs.tag }}."
           }
           Set-Content -LiteralPath "release-notes.md" -Value $notes -Encoding utf8
 
       - name: Publish GitHub release
         uses: softprops/action-gh-release@v3
         with:
-          tag_name: ${{ github.ref_name }}
+          tag_name: ${{ steps.metadata.outputs.tag }}
+          name: Bboard ${{ steps.metadata.outputs.tag }}
           body_path: release-notes.md
-          prerelease: ${{ contains(github.ref_name, '-dev.') }}
+          prerelease: ${{ contains(steps.metadata.outputs.tag, '-dev.') }}
           files: |
             patches/build/libs/patches-${{ steps.metadata.outputs.version }}.mpp
