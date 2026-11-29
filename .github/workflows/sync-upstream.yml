@@ -113,7 +113,7 @@ jobs:
               "\`\`\`")
           else
             TITLE="chore(sync): merge upstream update ($UPSTREAM_SHA)"
-            BODY="Automated daily sync of **$COMMIT_COUNT** new commit(s) from \`jasonwu1994/Gboard-patches@main\` (\`$UPSTREAM_SHA\`). Merge had zero conflicts; running tests & MPP build before auto-merge."
+            BODY="Automated daily sync of **$COMMIT_COUNT** new commit(s) from \`jasonwu1994/Gboard-patches@main\` (\`$UPSTREAM_SHA\`). Merge had zero conflicts; running tests, regenerating Bboard metadata, and publishing release upon auto-merge."
           fi
 
           if [ -z "$EXISTING_PR" ]; then
@@ -125,15 +125,45 @@ jobs:
           fi
           echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
 
-      - name: Verify tests & build MPP on clean merge
+      - name: Verify tests, build MPP & sync Bboard metadata on clean merge
         id: verify
         if: steps.check.outputs.needs_sync == 'true' && steps.merge.outputs.conflict == 'false'
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO_SLUG: ${{ github.repository }}
         run: |
           chmod +x ./gradlew
-          ./gradlew :extensions:extension:testDebugUnitTest :patches:test :patches:buildAndroid
+          ./gradlew :extensions:extension:testDebugUnitTest :patches:test :patches:buildAndroid generatePatchesList
+
+          VERSION=$(grep -E '^[[:space:]]*version[[:space:]]*=' gradle.properties | head -n1 | cut -d= -f2 | tr -d '[:space:]')
+          TAG="v${VERSION}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          # Keep patches-bundle.json pointing to this Bboard repository's release URL.
+          python3 - <<'PY'
+          import json, os, re
+          ver = re.search(r'(?m)^\s*version\s*=\s*([^\r\n#]+?)\s*$', open("gradle.properties", encoding="utf-8").read()).group(1).strip()
+          repo = os.environ["REPO_SLUG"]
+          bundle_path = "patches-bundle.json"
+          bundle = json.load(open(bundle_path, encoding="utf-8"))
+          bundle["version"] = ver
+          bundle["download_url"] = f"https://github.com/{repo}/releases/download/v{ver}/patches-{ver}.mpp"
+          bundle["signature_download_url"] = ""
+          with open(bundle_path, "w", encoding="utf-8", newline="\n") as f:
+              json.dump(bundle, f, indent=2, ensure_ascii=False)
+              f.write("\n")
+          notes = (bundle.get("description") or f"Bboard patch bundle v{ver}.").strip()
+          with open("release-notes.md", "w", encoding="utf-8", newline="\n") as f:
+              f.write(notes + "\n")
+          PY
+
+          if ! git diff --quiet -- patches-bundle.json patches-list.json; then
+            git add patches-bundle.json patches-list.json
+            git commit -m "chore(sync): update Bboard Morphe metadata for v${VERSION}"
+            git push origin "sync/upstream-main"
+          fi
 
       - name: Upload synced MPP Artifact
         if: steps.check.outputs.needs_sync == 'true' && steps.merge.outputs.conflict == 'false' && steps.verify.outcome == 'success'
@@ -143,14 +173,29 @@ jobs:
           path: patches/build/libs/patches-*.mpp
           if-no-files-found: error
 
-      - name: Auto-merge PR when clean & tests pass
+      - name: Auto-merge PR & tag release when clean & tests pass
         if: steps.check.outputs.needs_sync == 'true' && steps.merge.outputs.conflict == 'false' && steps.verify.outcome == 'success'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           PR_NUMBER="${{ steps.pr.outputs.pr_number }}"
+          TAG="${{ steps.verify.outputs.tag }}"
           gh pr merge "$PR_NUMBER" -R "${{ github.repository }}" --merge --delete-branch
           echo "Auto-merged PR #$PR_NUMBER cleanly into main!"
+
+          git fetch origin main
+          git tag -f "$TAG" origin/main
+          git push -f origin "refs/tags/$TAG"
+
+      - name: Publish or update GitHub Release after clean auto-merge
+        if: steps.check.outputs.needs_sync == 'true' && steps.merge.outputs.conflict == 'false' && steps.verify.outcome == 'success'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.verify.outputs.tag }}
+          name: Bboard ${{ steps.verify.outputs.tag }}
+          body_path: release-notes.md
+          prerelease: ${{ contains(steps.verify.outputs.tag, '-dev.') }}
+          files: patches/build/libs/patches-${{ steps.verify.outputs.version }}.mpp
 
       - name: Comment if tests failed after clean git merge
         if: steps.check.outputs.needs_sync == 'true' && steps.merge.outputs.conflict == 'false' && steps.verify.outcome == 'failure'

@@ -16,7 +16,7 @@ jobs:
   build-mpp:
     name: Build & Test MPP
     permissions:
-      contents: read
+      contents: write
       packages: read
     runs-on: ubuntu-latest
     steps:
@@ -37,7 +37,7 @@ jobs:
       - name: Make Gradle wrapper executable
         run: chmod +x ./gradlew
 
-      - name: Build & Test Custom AI Writing Tools MPP
+      - name: Build & Test Bboard MPP
         env:
           GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -49,3 +49,39 @@ jobs:
           name: gboard-custom-ai-patches-mpp
           path: patches/build/libs/patches-*.mpp
           if-no-files-found: error
+
+      - name: Prepare GitHub Release metadata on main
+        id: release_meta
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        run: |
+          VERSION=$(grep -E '^[[:space:]]*version[[:space:]]*=' gradle.properties | head -n1 | cut -d= -f2 | tr -d '[:space:]')
+          export TAG="v${VERSION}"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+          python3 - <<'PY'
+          import json, os
+          notes = ""
+          if os.path.isfile("patches-bundle.json"):
+              data = json.load(open("patches-bundle.json", encoding="utf-8"))
+              notes = (data.get("description") or "").strip()
+          if not notes:
+              notes = f"Bboard patch bundle {os.environ.get('TAG', '')}."
+          with open("release-notes.md", "w", encoding="utf-8", newline="\n") as f:
+              f.write(notes + "\n")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -f "$TAG" HEAD
+          git push -f origin "refs/tags/$TAG"
+
+      - name: Publish or update GitHub Release on main
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ steps.release_meta.outputs.tag }}
+          name: Bboard ${{ steps.release_meta.outputs.tag }}
+          body_path: release-notes.md
+          prerelease: ${{ contains(steps.release_meta.outputs.tag, '-dev.') }}
+          files: patches/build/libs/patches-${{ steps.release_meta.outputs.version }}.mpp
