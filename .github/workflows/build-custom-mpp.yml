@@ -6,6 +6,11 @@ on:
     branches:
       - 'main'
       - 'feat/**'
+      - 'fix/**'
+      - 'docs/**'
+  pull_request:
+    branches:
+      - 'main'
 
 jobs:
   build-mpp:
